@@ -63,6 +63,7 @@ import com.example.R
 import com.example.model.BleConnectionState
 import com.example.model.MainTab
 import com.example.ui.theme.AmberSignal
+import com.example.ui.theme.BottomBarSurface
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.DeepTealContainer
@@ -314,7 +315,7 @@ fun DatBikeBottomBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0xFF0C1416)),
+            .background(BottomBarSurface),
     ) {
         HorizontalDivider(color = CardBorder.copy(alpha = 0.65f), thickness = 0.75.dp)
         Row(

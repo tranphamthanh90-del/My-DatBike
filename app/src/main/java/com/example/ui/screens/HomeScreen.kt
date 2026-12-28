@@ -129,47 +129,49 @@ fun HomeScreen(
             Column(
                 modifier = Modifier.weight(1.06f),
             ) {
-                Box(
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = SurfaceCard,
+                    border = BorderStroke(1.dp, CardBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(4f / 3f),
                 ) {
-                    val previewPainter = if (LocalInspectionMode.current) {
-                        painterResource(R.drawable.img_scooter_quantum_1798457217492)
-                    } else {
-                        null
-                    }
-                    AsyncImage(
-                        model = R.drawable.img_scooter_quantum_1798457217492,
-                        contentDescription = stringResource(R.string.cd_scooter_image),
-                        placeholder = previewPainter,
-                        error = previewPainter,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(16.dp)),
-                    )
-                    // Subtle edge fade into #050F10 obsidian canvas
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        Color.Transparent,
-                                        ObsidianBackground.copy(alpha = 0.85f),
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        val previewPainter = if (LocalInspectionMode.current) {
+                            painterResource(R.drawable.img_scooter_quantum_1798457217492)
+                        } else {
+                            null
+                        }
+                        AsyncImage(
+                            model = R.drawable.img_scooter_quantum_1798457217492,
+                            contentDescription = stringResource(R.string.cd_scooter_image),
+                            placeholder = previewPainter,
+                            error = previewPainter,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        // Warm terracotta edge fade blending scooter into the cockpit canvas
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            ObsidianBackground.copy(alpha = 0.25f),
+                                            ObsidianBackground.copy(alpha = 0.90f),
+                                        ),
                                     ),
                                 ),
-                            ),
-                    )
-                    // Speed overlay at bottom-left
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 2.dp, bottom = 0.dp),
-                    ) {
+                        )
+                        // Speed overlay at bottom-left
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = 10.dp, bottom = 6.dp),
+                        ) {
                         Text(
                             text = telemetry.speedKmh?.toInt()?.toString() ?: "0",
                             style = MaterialTheme.typography.displayMedium.copy(
@@ -186,6 +188,7 @@ fun HomeScreen(
                             color = TextPrimary,
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
+                    }
                     }
                 }
 
@@ -720,7 +723,19 @@ fun HomeScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Text(
+            text = "${stringResource(R.string.app_name)} · ${stringResource(R.string.author_credit)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("home_author_footer"),
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
     }
 }
 

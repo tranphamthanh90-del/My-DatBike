@@ -173,4 +173,9 @@
     <string name="danger_firmware_sub">Chỉ Android; giữ kiểm tra OTA</string>
     <string name="advanced_ble_config_title">Cấu hình giao thức BLE GATT</string>
     <string name="advanced_ble_config_sub">Tuỳ chỉnh UUID và gói tin lệnh Hex (không thay đổi firmware xe)</string>
+
+    <!-- Author & Theme Attribution -->
+    <string name="author_name">Trần Phạm Thành</string>
+    <string name="author_credit">Tác giả: Trần Phạm Thành</string>
+    <string name="app_edition_label">DatBike BLE · Giao diện Cam Đất</string>
 </resources>

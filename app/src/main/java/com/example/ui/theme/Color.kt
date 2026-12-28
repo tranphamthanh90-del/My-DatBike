@@ -2,28 +2,30 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Core Obsidian OLED palette matching the Dat Bike Quantum dark cockpit
-val ObsidianBackground = Color(0xFF050F10)
-val SurfaceCard = Color(0xFF10191B)
-val SurfaceCardElevated = Color(0xFF152023)
-val SurfacePill = Color(0xFF162124)
-val CardBorder = Color(0xFF243337)
-val CardBorderActive = Color(0xFF25D0E8)
+// Core Terracotta ("Cam Đất") warm dark cockpit palette
+val ObsidianBackground = Color(0xFF23110A)
+val TerracottaGlowTop = Color(0xFF3E1D11)
+val BottomBarSurface = Color(0xFF1A0C07)
+val SurfaceCard = Color(0xFF31180F)
+val SurfaceCardElevated = Color(0xFF3D1F14)
+val SurfacePill = Color(0xFF472418)
+val CardBorder = Color(0xFF613524)
+val CardBorderActive = Color(0xFFE06D3B)
 
-// Electric Cyan & Teal Accents
-val ElectricCyan = Color(0xFF25D0E8)
-val ElectricCyanDim = Color(0xFF199EB2)
-val DeepTealContainer = Color(0xFF14424B)
-val DeepTealBorder = Color(0xFF1E5C68)
-val OnElectricCyan = Color(0xFF04161A)
+// Primary Terracotta / Burnt Sienna Accents
+val ElectricCyan = Color(0xFFE06D3B)
+val ElectricCyanDim = Color(0xFFC4572B)
+val DeepTealContainer = Color(0xFF5C2816)
+val DeepTealBorder = Color(0xFF873D23)
+val OnElectricCyan = Color(0xFF1A0A04)
 
-// Semantic Status Colors
-val CrimsonAlert = Color(0xFFE82D4B)
-val AmberSignal = Color(0xFFF2C94C)
-val EmeraldSignal = Color(0xFF2EE59D)
-val TrackBackground = Color(0xFF212E31)
+// Semantic Status Colors (harmonized with terracotta)
+val CrimsonAlert = Color(0xFFFF4D5E)
+val AmberSignal = Color(0xFFF5B942)
+val EmeraldSignal = Color(0xFF4ADE80)
+val TrackBackground = Color(0xFF4F2B1D)
 
-// Text Hierarchy
-val TextPrimary = Color(0xFFF1F7F8)
-val TextSecondary = Color(0xFF8C9FA3)
-val TextMuted = Color(0xFF5D7074)
+// Warm Ivory & Dusty Clay Text Hierarchy
+val TextPrimary = Color(0xFFFFF5EE)
+val TextSecondary = Color(0xFFD7B4A2)
+val TextMuted = Color(0xFFA37E6C)

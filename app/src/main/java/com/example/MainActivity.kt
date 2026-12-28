@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
@@ -58,10 +59,12 @@ import com.example.ui.screens.NavigationSyncSheet
 import com.example.ui.screens.PinVerificationDialog
 import com.example.ui.screens.SettingsDetailSheet
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.BottomBarSurface
 import com.example.ui.theme.DatBikeTheme
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ObsidianBackground
 import com.example.ui.theme.SurfaceCardElevated
+import com.example.ui.theme.TerracottaGlowTop
 import com.example.ui.theme.TextPrimary
 import com.example.viewmodel.DatBikeViewModel
 
@@ -227,7 +230,7 @@ fun DatBikeApp(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(ObsidianBackground),
+                        .background(TerracottaGlowTop),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
@@ -264,8 +267,16 @@ fun DatBikeApp(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .background(ObsidianBackground),
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            TerracottaGlowTop,
+                            ObsidianBackground,
+                            BottomBarSurface,
+                        ),
+                    ),
+                )
+                .padding(innerPadding),
             contentAlignment = Alignment.TopCenter,
         ) {
             if (uiState.showAdvancedScreen) {

@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.DangerZoneAction
 import com.example.ui.theme.AmberSignal
+import com.example.ui.theme.BottomBarSurface
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricCyan
@@ -67,6 +69,7 @@ import com.example.ui.theme.ObsidianBackground
 import com.example.ui.theme.OnElectricCyan
 import com.example.ui.theme.SurfaceCard
 import com.example.ui.theme.SurfaceCardElevated
+import com.example.ui.theme.TerracottaGlowTop
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -95,7 +98,15 @@ fun AdvancedDangerZoneScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(ObsidianBackground)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        TerracottaGlowTop,
+                        ObsidianBackground,
+                        BottomBarSurface,
+                    ),
+                ),
+            )
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())

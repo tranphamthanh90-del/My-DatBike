@@ -512,6 +512,12 @@ fun SettingsDetailSheet(
                     ) {
                         Text("Tuỳ chỉnh hàng nút điều khiển nhanh", color = ElectricCyan)
                     }
+                    HorizontalDivider(color = CardBorder)
+                    Text(
+                        text = "${stringResource(R.string.author_credit)} · ${stringResource(R.string.app_edition_label)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
                 }
 
                 SettingsSheetType.ADVANCED_BLE -> {

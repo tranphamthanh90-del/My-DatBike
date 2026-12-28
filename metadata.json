@@ -1,6 +1,6 @@
 {
   "name": "DatBike BLE",
-  "description": "Ứng dụng kết nối Bluetooth Low Energy điều khiển, theo dõi pin và cấu hình xe máy điện Dat Bike.",
+  "description": "Ứng dụng kết nối Bluetooth Low Energy điều khiển, theo dõi pin và cấu hình xe máy điện Dat Bike. Tác giả: Trần Phạm Thành.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
