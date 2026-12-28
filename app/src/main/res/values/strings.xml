@@ -1,0 +1,136 @@
+<resources>
+    <string name="app_name">DatBike BLE</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_my_bike">Xe của tôi</string>
+    <string name="nav_settings">Cài đặt</string>
+
+    <!-- Connection & Top Bar -->
+    <string name="no_bike_selected">Chọn xe Dat Bike</string>
+    <string name="rssi_placeholder">-- dBm</string>
+    <string name="status_connected">Đã kết nối</string>
+    <string name="status_connecting">Đang kết nối...</string>
+    <string name="status_disconnected">Chưa kết nối</string>
+    <string name="status_scanning">Đang quét BLE...</string>
+    <string name="bluetooth_off_banner">Bluetooth đang tắt. Bật Bluetooth để kết nối xe.</string>
+    <string name="permission_needed_banner">Cần cấp quyền Bluetooth để quét và kết nối xe Dat Bike.</string>
+    <string name="action_grant_permission">Cấp quyền</string>
+    <string name="action_enable_bluetooth">Bật Bluetooth</string>
+
+    <!-- Home Dashboard -->
+    <string name="label_remaining_charge_time">Thời gian sạc còn lại</string>
+    <string name="label_estimated_range">Quãng đường dự kiến</string>
+    <string name="label_odo">ODO</string>
+    <string name="status_unlocked">Chưa khoá</string>
+    <string name="status_locked">Đã khoá</string>
+    <string name="status_power_off">Đang tắt</string>
+    <string name="status_power_on">Đang bật</string>
+
+    <string name="card_last_trip">Chuyến gần nhất</string>
+    <string name="card_last_trip_empty">Chưa có dữ liệu</string>
+    <string name="card_last_trip_empty_sub">Kết nối xe để ghi nhận</string>
+    <string name="card_ble_status">Trạng thái BLE</string>
+    <string name="card_ble_ready_title">Sẵn sàng quét</string>
+    <string name="card_ble_ready_sub">Chạm để tìm xe Dat Bike gần đây</string>
+    <string name="card_ble_connected_title">Phiên GATT ổn định</string>
+    <string name="card_ble_connected_sub">Đã khám phá %1$d dịch vụ · Chạm xem chi tiết</string>
+
+    <!-- Quick Mode Bar -->
+    <string name="mode_smartkey">SmartKey</string>
+    <string name="mode_auto_off">Tự tắt</string>
+    <string name="mode_lock_bike">Khoá xe</string>
+    <string name="mode_shipper">Shipper</string>
+    <string name="mode_auto_lock">Tự khoá</string>
+    <string name="mode_edit">Sửa</string>
+    <string name="mode_reverse">Lùi xe</string>
+    <string name="mode_trunk">Mở cốp</string>
+
+    <!-- Primary 2x2 Action Cards -->
+    <string name="action_power_on">Bật nguồn</string>
+    <string name="action_power_off">Tắt nguồn</string>
+    <string name="action_power_sub_off">Xe đang tắt</string>
+    <string name="action_power_sub_on">Xe đang bật nguồn</string>
+    <string name="action_power_sub_disconnected">Cần kết nối Bluetooth</string>
+
+    <string name="action_find_bike">Tìm xe</string>
+    <string name="action_find_bike_sub">Kêu còi, nháy đèn</string>
+
+    <string name="action_disconnect">Ngắt kết nối</string>
+    <string name="action_disconnect_sub">Ngắt phiên Bluetooth</string>
+    <string name="action_connect">Kết nối xe</string>
+    <string name="action_connect_sub">Quét thiết bị Bluetooth LE</string>
+
+    <string name="action_auto_unlock">Tự mở</string>
+    <string name="action_auto_unlock_sub">Mở xe khi tới gần</string>
+    <string name="action_auto_unlock_active">Đang bật · Ngưỡng %1$d dBm</string>
+
+    <!-- Scanner Sheet -->
+    <string name="scanner_title">Thiết bị Bluetooth LE</string>
+    <string name="scanner_subtitle">Quét tìm xe Dat Bike xung quanh bạn</string>
+    <string name="scanner_filter_datbike">Ưu tiên xe Dat Bike</string>
+    <string name="scanner_show_all">Hiện tất cả BLE</string>
+    <string name="scanner_rescan">Quét lại</string>
+    <string name="scanner_stop">Dừng quét</string>
+    <string name="scanner_empty">Không tìm thấy thiết bị BLE nào. Hãy đứng gần xe và bật nguồn Bluetooth.</string>
+    <string name="scanner_saved_bikes">Xe đã lưu</string>
+    <string name="scanner_nearby_devices">Thiết bị gần đây</string>
+    <string name="scanner_connect_btn">Kết nối</string>
+    <string name="scanner_unnamed_device">Thiết bị BLE ẩn tên</string>
+
+    <!-- My Bike Tab -->
+    <string name="my_bike_title">Xe của tôi</string>
+    <string name="section_live_telemetry">Thông số vận hành trực tiếp</string>
+    <string name="metric_battery">Pin hiện tại</string>
+    <string name="metric_voltage">Điện áp</string>
+    <string name="metric_current">Dòng điện</string>
+    <string name="metric_temp">Nhiệt độ pin</string>
+    <string name="metric_speed">Tốc độ</string>
+    <string name="metric_odo">Tổng quãng đường</string>
+    <string name="section_quick_controls">Điều khiển mở rộng</string>
+    <string name="control_left_signal">Xi-nhan trái</string>
+    <string name="control_headlight">Đèn pha</string>
+    <string name="control_right_signal">Xi-nhan phải</string>
+    <string name="control_open_trunk">Mở cốp yên</string>
+    <string name="section_gatt_inspector">Trình kiểm tra Bluetooth GATT</string>
+    <string name="gatt_services_count">%1$d dịch vụ · %2$d đặc tính</string>
+    <string name="gatt_no_connection">Kết nối thiết bị BLE để khám phá dịch vụ GATT và gửi lệnh hex trực tiếp.</string>
+    <string name="gatt_send_custom_hex">Gửi lệnh Hex tùy chỉnh</string>
+    <string name="gatt_packet_log">Nhật ký gói tin BLE</string>
+    <string name="section_trip_history">Lịch sử chuyến đi</string>
+    <string name="trip_history_empty">Chưa có chuyến đi nào được ghi nhận từ phiên Bluetooth.</string>
+
+    <!-- Settings Tab -->
+    <string name="settings_quick_access">Truy cập nhanh</string>
+    <string name="settings_smartkey_title">SmartKey</string>
+    <string name="settings_smartkey_sub">Bật khi gần, tắt khi xa</string>
+    <string name="settings_autolock_title">Tự động khoá</string>
+    <string name="settings_autolock_sub">Điều kiện khoá chống trộm</string>
+
+    <string name="settings_categories">Danh mục cài đặt</string>
+    <string name="settings_vehicle_title">Thông tin xe và điều khiển</string>
+    <string name="settings_vehicle_sub">Thông tin, sạc, điều khiển xe</string>
+    <string name="settings_security_title">Bảo mật &amp; truy cập</string>
+    <string name="settings_security_sub">NFC, chia sẻ và khoá truy cập</string>
+    <string name="settings_alerts_title">Thông báo và cảnh báo</string>
+    <string name="settings_alerts_sub">Âm thanh, cảnh báo vận hành và giờ yên lặng</string>
+    <string name="settings_app_title">Ứng dụng</string>
+    <string name="settings_app_sub">Giao diện, nút nhanh và chạy nền</string>
+    <string name="settings_advanced_title">Nâng cao</string>
+    <string name="settings_advanced_sub">Vùng nguy hiểm và thao tác kỹ thuật</string>
+    <string name="settings_search_hint">Tìm trong cài đặt</string>
+
+    <!-- Common Actions & Accessibility -->
+    <string name="action_close">Đóng</string>
+    <string name="action_save">Lưu thay đổi</string>
+    <string name="action_reset">Khôi phục mặc định</string>
+    <string name="action_send">Gửi lệnh</string>
+    <string name="action_clear_log">Xoá nhật ký</string>
+    <string name="action_forget_bike">Quên xe này</string>
+    <string name="cd_bike_selector">Chọn xe Dat Bike kết nối</string>
+    <string name="cd_rssi_signal">Cường độ tín hiệu Bluetooth</string>
+    <string name="cd_scooter_image">Hình ảnh xe máy điện Dat Bike Quantum</string>
+    <string name="cd_left_turn">Đèn xi-nhan trái</string>
+    <string name="cd_headlight">Đèn pha trước</string>
+    <string name="cd_right_turn">Đèn xi-nhan phải</string>
+</resources>

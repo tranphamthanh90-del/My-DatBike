@@ -1,0 +1,333 @@
+package com.example.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.AppSettings
+import com.example.model.BleProtocolConfig
+import com.example.model.QuickActionType
+import com.example.model.SavedBikeProfile
+import com.example.model.TripRecord
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
+
+private val Context.datBikeDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "datbike_ble_prefs",
+)
+
+class DatBikePreferencesRepository(
+    private val context: Context,
+) {
+    private object Keys {
+        val SMART_KEY_ENABLED = booleanPreferencesKey("smart_key_enabled")
+        val SMART_KEY_UNLOCK_RSSI = intPreferencesKey("smart_key_unlock_rssi")
+        val SMART_KEY_LOCK_RSSI = intPreferencesKey("smart_key_lock_rssi")
+        val AUTO_OFF_ENABLED = booleanPreferencesKey("auto_off_enabled")
+        val AUTO_OFF_MINUTES = intPreferencesKey("auto_off_minutes")
+        val AUTO_LOCK_ENABLED = booleanPreferencesKey("auto_lock_enabled")
+        val AUTO_LOCK_DELAY_SEC = intPreferencesKey("auto_lock_delay_sec")
+        val LOCK_ON_DISCONNECT = booleanPreferencesKey("lock_on_disconnect")
+        val SHIPPER_MODE = booleanPreferencesKey("shipper_mode")
+        val AUTO_UNLOCK_APPROACH = booleanPreferencesKey("auto_unlock_approach")
+        val CHARGE_LIMIT_AMPS = intPreferencesKey("charge_limit_amps")
+        val REGEN_LEVEL = intPreferencesKey("regen_level")
+        val HAPTIC_ENABLED = booleanPreferencesKey("haptic_enabled")
+        val LOW_BATTERY_ALERT = intPreferencesKey("low_battery_alert")
+        val QUIET_HOURS = booleanPreferencesKey("quiet_hours")
+        val AUTO_RECONNECT = booleanPreferencesKey("auto_reconnect")
+        val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val PIN_ENABLED = booleanPreferencesKey("pin_enabled")
+        val PIN_CODE = stringPreferencesKey("pin_code")
+        val QUICK_ACTIONS_CSV = stringPreferencesKey("quick_actions_csv")
+
+        val PROTOCOL_JSON = stringPreferencesKey("protocol_json")
+        val SAVED_BIKES_JSON = stringPreferencesKey("saved_bikes_json")
+        val ACTIVE_BIKE_ADDRESS = stringPreferencesKey("active_bike_address")
+        val TRIPS_JSON = stringPreferencesKey("trips_json")
+    }
+
+    val settingsFlow: Flow<AppSettings> = context.datBikeDataStore.data.map { prefs ->
+        val default = AppSettings()
+        val quickActions = prefs[Keys.QUICK_ACTIONS_CSV]
+            ?.split(",")
+            ?.mapNotNull { id -> QuickActionType.entries.firstOrNull { it.id == id } }
+            ?.takeIf { it.isNotEmpty() }
+            ?: default.visibleQuickActions
+
+        AppSettings(
+            smartKeyEnabled = prefs[Keys.SMART_KEY_ENABLED] ?: default.smartKeyEnabled,
+            smartKeyUnlockRssi = prefs[Keys.SMART_KEY_UNLOCK_RSSI] ?: default.smartKeyUnlockRssi,
+            smartKeyLockRssi = prefs[Keys.SMART_KEY_LOCK_RSSI] ?: default.smartKeyLockRssi,
+            autoOffEnabled = prefs[Keys.AUTO_OFF_ENABLED] ?: default.autoOffEnabled,
+            autoOffMinutes = prefs[Keys.AUTO_OFF_MINUTES] ?: default.autoOffMinutes,
+            autoLockEnabled = prefs[Keys.AUTO_LOCK_ENABLED] ?: default.autoLockEnabled,
+            autoLockDelaySeconds = prefs[Keys.AUTO_LOCK_DELAY_SEC] ?: default.autoLockDelaySeconds,
+            lockOnDisconnect = prefs[Keys.LOCK_ON_DISCONNECT] ?: default.lockOnDisconnect,
+            shipperModeEnabled = prefs[Keys.SHIPPER_MODE] ?: default.shipperModeEnabled,
+            autoUnlockOnApproach = prefs[Keys.AUTO_UNLOCK_APPROACH] ?: default.autoUnlockOnApproach,
+            chargeCurrentLimitAmps = prefs[Keys.CHARGE_LIMIT_AMPS] ?: default.chargeCurrentLimitAmps,
+            regenBrakingLevel = prefs[Keys.REGEN_LEVEL] ?: default.regenBrakingLevel,
+            hapticFeedbackEnabled = prefs[Keys.HAPTIC_ENABLED] ?: default.hapticFeedbackEnabled,
+            lowBatteryAlertPercent = prefs[Keys.LOW_BATTERY_ALERT] ?: default.lowBatteryAlertPercent,
+            quietHoursEnabled = prefs[Keys.QUIET_HOURS] ?: default.quietHoursEnabled,
+            autoReconnectOnLaunch = prefs[Keys.AUTO_RECONNECT] ?: default.autoReconnectOnLaunch,
+            keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: default.keepScreenOn,
+            pinProtectionEnabled = prefs[Keys.PIN_ENABLED] ?: default.pinProtectionEnabled,
+            pinCode = prefs[Keys.PIN_CODE] ?: default.pinCode,
+            visibleQuickActions = quickActions,
+            protocolConfig = parseProtocolJson(prefs[Keys.PROTOCOL_JSON]),
+        )
+    }
+
+    val savedBikesFlow: Flow<List<SavedBikeProfile>> = context.datBikeDataStore.data.map { prefs ->
+        parseBikesJson(prefs[Keys.SAVED_BIKES_JSON])
+    }
+
+    val activeBikeAddressFlow: Flow<String?> = context.datBikeDataStore.data.map { prefs ->
+        prefs[Keys.ACTIVE_BIKE_ADDRESS]?.takeIf { it.isNotBlank() }
+    }
+
+    val tripsFlow: Flow<List<TripRecord>> = context.datBikeDataStore.data.map { prefs ->
+        parseTripsJson(prefs[Keys.TRIPS_JSON])
+    }
+
+    suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        context.datBikeDataStore.edit { prefs ->
+            val current = readSettingsFromPrefs(prefs)
+            val updated = transform(current)
+            prefs[Keys.SMART_KEY_ENABLED] = updated.smartKeyEnabled
+            prefs[Keys.SMART_KEY_UNLOCK_RSSI] = updated.smartKeyUnlockRssi
+            prefs[Keys.SMART_KEY_LOCK_RSSI] = updated.smartKeyLockRssi
+            prefs[Keys.AUTO_OFF_ENABLED] = updated.autoOffEnabled
+            prefs[Keys.AUTO_OFF_MINUTES] = updated.autoOffMinutes
+            prefs[Keys.AUTO_LOCK_ENABLED] = updated.autoLockEnabled
+            prefs[Keys.AUTO_LOCK_DELAY_SEC] = updated.autoLockDelaySeconds
+            prefs[Keys.LOCK_ON_DISCONNECT] = updated.lockOnDisconnect
+            prefs[Keys.SHIPPER_MODE] = updated.shipperModeEnabled
+            prefs[Keys.AUTO_UNLOCK_APPROACH] = updated.autoUnlockOnApproach
+            prefs[Keys.CHARGE_LIMIT_AMPS] = updated.chargeCurrentLimitAmps
+            prefs[Keys.REGEN_LEVEL] = updated.regenBrakingLevel
+            prefs[Keys.HAPTIC_ENABLED] = updated.hapticFeedbackEnabled
+            prefs[Keys.LOW_BATTERY_ALERT] = updated.lowBatteryAlertPercent
+            prefs[Keys.QUIET_HOURS] = updated.quietHoursEnabled
+            prefs[Keys.AUTO_RECONNECT] = updated.autoReconnectOnLaunch
+            prefs[Keys.KEEP_SCREEN_ON] = updated.keepScreenOn
+            prefs[Keys.PIN_ENABLED] = updated.pinProtectionEnabled
+            prefs[Keys.PIN_CODE] = updated.pinCode
+            prefs[Keys.QUICK_ACTIONS_CSV] = updated.visibleQuickActions.joinToString(",") { it.id }
+            prefs[Keys.PROTOCOL_JSON] = encodeProtocolJson(updated.protocolConfig)
+        }
+    }
+
+    suspend fun saveBikeProfile(profile: SavedBikeProfile, makeActive: Boolean = true) {
+        context.datBikeDataStore.edit { prefs ->
+            val existing = parseBikesJson(prefs[Keys.SAVED_BIKES_JSON]).toMutableList()
+            val idx = existing.indexOfFirst { it.address.equals(profile.address, ignoreCase = true) }
+            if (idx >= 0) {
+                existing[idx] = profile
+            } else {
+                existing.add(0, profile)
+            }
+            prefs[Keys.SAVED_BIKES_JSON] = encodeBikesJson(existing)
+            if (makeActive) {
+                prefs[Keys.ACTIVE_BIKE_ADDRESS] = profile.address
+            }
+        }
+    }
+
+    suspend fun setActiveBikeAddress(address: String?) {
+        context.datBikeDataStore.edit { prefs ->
+            if (address.isNullOrBlank()) {
+                prefs.remove(Keys.ACTIVE_BIKE_ADDRESS)
+            } else {
+                prefs[Keys.ACTIVE_BIKE_ADDRESS] = address
+            }
+        }
+    }
+
+    suspend fun removeBikeProfile(address: String) {
+        context.datBikeDataStore.edit { prefs ->
+            val updated = parseBikesJson(prefs[Keys.SAVED_BIKES_JSON])
+                .filterNot { it.address.equals(address, ignoreCase = true) }
+            prefs[Keys.SAVED_BIKES_JSON] = encodeBikesJson(updated)
+            if (prefs[Keys.ACTIVE_BIKE_ADDRESS]?.equals(address, ignoreCase = true) == true) {
+                val next = updated.firstOrNull()?.address
+                if (next != null) {
+                    prefs[Keys.ACTIVE_BIKE_ADDRESS] = next
+                } else {
+                    prefs.remove(Keys.ACTIVE_BIKE_ADDRESS)
+                }
+            }
+        }
+    }
+
+    suspend fun addTripRecord(trip: TripRecord) {
+        context.datBikeDataStore.edit { prefs ->
+            val existing = parseTripsJson(prefs[Keys.TRIPS_JSON])
+            val updated = (listOf(trip) + existing).take(30)
+            prefs[Keys.TRIPS_JSON] = encodeTripsJson(updated)
+        }
+    }
+
+    suspend fun clearAllSavedData() {
+        context.datBikeDataStore.edit { it.clear() }
+    }
+
+    private fun readSettingsFromPrefs(prefs: Preferences): AppSettings {
+        val default = AppSettings()
+        val quickActions = prefs[Keys.QUICK_ACTIONS_CSV]
+            ?.split(",")
+            ?.mapNotNull { id -> QuickActionType.entries.firstOrNull { it.id == id } }
+            ?.takeIf { it.isNotEmpty() }
+            ?: default.visibleQuickActions
+        return AppSettings(
+            smartKeyEnabled = prefs[Keys.SMART_KEY_ENABLED] ?: default.smartKeyEnabled,
+            smartKeyUnlockRssi = prefs[Keys.SMART_KEY_UNLOCK_RSSI] ?: default.smartKeyUnlockRssi,
+            smartKeyLockRssi = prefs[Keys.SMART_KEY_LOCK_RSSI] ?: default.smartKeyLockRssi,
+            autoOffEnabled = prefs[Keys.AUTO_OFF_ENABLED] ?: default.autoOffEnabled,
+            autoOffMinutes = prefs[Keys.AUTO_OFF_MINUTES] ?: default.autoOffMinutes,
+            autoLockEnabled = prefs[Keys.AUTO_LOCK_ENABLED] ?: default.autoLockEnabled,
+            autoLockDelaySeconds = prefs[Keys.AUTO_LOCK_DELAY_SEC] ?: default.autoLockDelaySeconds,
+            lockOnDisconnect = prefs[Keys.LOCK_ON_DISCONNECT] ?: default.lockOnDisconnect,
+            shipperModeEnabled = prefs[Keys.SHIPPER_MODE] ?: default.shipperModeEnabled,
+            autoUnlockOnApproach = prefs[Keys.AUTO_UNLOCK_APPROACH] ?: default.autoUnlockOnApproach,
+            chargeCurrentLimitAmps = prefs[Keys.CHARGE_LIMIT_AMPS] ?: default.chargeCurrentLimitAmps,
+            regenBrakingLevel = prefs[Keys.REGEN_LEVEL] ?: default.regenBrakingLevel,
+            hapticFeedbackEnabled = prefs[Keys.HAPTIC_ENABLED] ?: default.hapticFeedbackEnabled,
+            lowBatteryAlertPercent = prefs[Keys.LOW_BATTERY_ALERT] ?: default.lowBatteryAlertPercent,
+            quietHoursEnabled = prefs[Keys.QUIET_HOURS] ?: default.quietHoursEnabled,
+            autoReconnectOnLaunch = prefs[Keys.AUTO_RECONNECT] ?: default.autoReconnectOnLaunch,
+            keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: default.keepScreenOn,
+            pinProtectionEnabled = prefs[Keys.PIN_ENABLED] ?: default.pinProtectionEnabled,
+            pinCode = prefs[Keys.PIN_CODE] ?: default.pinCode,
+            visibleQuickActions = quickActions,
+            protocolConfig = parseProtocolJson(prefs[Keys.PROTOCOL_JSON]),
+        )
+    }
+
+    private fun parseProtocolJson(raw: String?): BleProtocolConfig {
+        val def = BleProtocolConfig()
+        if (raw.isNullOrBlank()) return def
+        return try {
+            val obj = JSONObject(raw)
+            BleProtocolConfig(
+                primaryServiceUuid = obj.optString("svc", def.primaryServiceUuid),
+                commandWriteUuid = obj.optString("wr", def.commandWriteUuid),
+                telemetryNotifyUuid = obj.optString("ntf", def.telemetryNotifyUuid),
+                cmdPowerOnHex = obj.optString("pwrOn", def.cmdPowerOnHex),
+                cmdPowerOffHex = obj.optString("pwrOff", def.cmdPowerOffHex),
+                cmdLockHex = obj.optString("lock", def.cmdLockHex),
+                cmdUnlockHex = obj.optString("unlock", def.cmdUnlockHex),
+                cmdFindBikeHex = obj.optString("find", def.cmdFindBikeHex),
+                cmdOpenTrunkHex = obj.optString("trunk", def.cmdOpenTrunkHex),
+                cmdShipperOnHex = obj.optString("shipOn", def.cmdShipperOnHex),
+                cmdShipperOffHex = obj.optString("shipOff", def.cmdShipperOffHex),
+                cmdLeftTurnHex = obj.optString("left", def.cmdLeftTurnHex),
+                cmdRightTurnHex = obj.optString("right", def.cmdRightTurnHex),
+                cmdHeadlightHex = obj.optString("light", def.cmdHeadlightHex),
+                cmdReverseHex = obj.optString("rev", def.cmdReverseHex),
+            )
+        } catch (_: Exception) {
+            def
+        }
+    }
+
+    private fun encodeProtocolJson(cfg: BleProtocolConfig): String = JSONObject().apply {
+        put("svc", cfg.primaryServiceUuid)
+        put("wr", cfg.commandWriteUuid)
+        put("ntf", cfg.telemetryNotifyUuid)
+        put("pwrOn", cfg.cmdPowerOnHex)
+        put("pwrOff", cfg.cmdPowerOffHex)
+        put("lock", cfg.cmdLockHex)
+        put("unlock", cfg.cmdUnlockHex)
+        put("find", cfg.cmdFindBikeHex)
+        put("trunk", cfg.cmdOpenTrunkHex)
+        put("shipOn", cfg.cmdShipperOnHex)
+        put("shipOff", cfg.cmdShipperOffHex)
+        put("left", cfg.cmdLeftTurnHex)
+        put("right", cfg.cmdRightTurnHex)
+        put("light", cfg.cmdHeadlightHex)
+        put("rev", cfg.cmdReverseHex)
+    }.toString()
+
+    private fun parseBikesJson(raw: String?): List<SavedBikeProfile> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        SavedBikeProfile(
+                            address = o.getString("address"),
+                            displayName = o.optString("displayName", o.getString("address")),
+                            modelName = o.optString("modelName", "Quantum S1"),
+                            lastConnectedEpochMs = o.optLong("lastConnected", 0L),
+                        ),
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun encodeBikesJson(bikes: List<SavedBikeProfile>): String = JSONArray().apply {
+        bikes.forEach { bike ->
+            put(
+                JSONObject().apply {
+                    put("address", bike.address)
+                    put("displayName", bike.displayName)
+                    put("modelName", bike.modelName)
+                    put("lastConnected", bike.lastConnectedEpochMs)
+                },
+            )
+        }
+    }.toString()
+
+    private fun parseTripsJson(raw: String?): List<TripRecord> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        TripRecord(
+                            id = o.optLong("id", i.toLong()),
+                            startTimeLabel = o.optString("startTime", ""),
+                            durationMinutes = o.optInt("duration", 0),
+                            distanceKm = o.optDouble("distance", 0.0).toFloat(),
+                            maxSpeedKmh = o.optDouble("maxSpeed", 0.0).toFloat(),
+                            batteryDeltaPercent = o.optInt("batDelta", 0),
+                        ),
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun encodeTripsJson(trips: List<TripRecord>): String = JSONArray().apply {
+        trips.forEach { t ->
+            put(
+                JSONObject().apply {
+                    put("id", t.id)
+                    put("startTime", t.startTimeLabel)
+                    put("duration", t.durationMinutes)
+                    put("distance", t.distanceKm.toDouble())
+                    put("maxSpeed", t.maxSpeedKmh.toDouble())
+                    put("batDelta", t.batteryDeltaPercent)
+                },
+            )
+        }
+    }.toString()
+}
