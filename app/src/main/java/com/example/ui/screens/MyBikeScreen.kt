@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ElectricMeter
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -40,11 +41,13 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.UTurnLeft
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -107,6 +110,9 @@ fun MyBikeScreen(
     onOpenAlerts: () -> Unit,
     onBondConnectedBike: () -> Unit,
     onSendAuthHandshake: () -> Unit,
+    onScanAllGatt: () -> Unit,
+    onCopyGattReport: () -> Unit,
+    onAssignCharacteristicRole: (serviceUuid: String, charUuid: String, role: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -471,13 +477,98 @@ fun MyBikeScreen(
                         )
                     }
                 } else {
+                    if (!uiState.isProtocolMatchedOnBike) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = AmberSignal.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, AmberSignal.copy(alpha = 0.55f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                        tint = AmberSignal,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = "UUID giao thức chưa khớp (${uiState.discoveredServices.size} dịch vụ)",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = AmberSignal,
+                                    )
+                                }
+                                Text(
+                                    text = "Xe đã kết nối BLE thành công, nhưng UUID mặc định chưa khớp giao thức riêng của xe nên nút điều khiển chưa có tác dụng. Hãy bấm \"Đọc toàn bộ GATT\" rồi \"Sao chép GATT\" để kiểm tra hoặc gán đúng đặc tính bên dưới.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = onScanAllGatt,
+                            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.7f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("gatt_scan_all_btn"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Đọc tất cả", color = ElectricCyan, maxLines = 1)
+                        }
+                        Button(
+                            onClick = onCopyGattReport,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ElectricCyan,
+                                contentColor = OnElectricCyan,
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("gatt_copy_report_btn"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Sao chép GATT", maxLines = 1)
+                        }
+                    }
+
+                    val proto = uiState.settings.protocolConfig
                     uiState.discoveredServices.forEach { service ->
                         GattServiceCard(
                             service = service,
                             selectedTarget = selectedTargetChar,
+                            configuredWriteUuid = proto.commandWriteUuid,
+                            configuredNotifyUuid = proto.telemetryNotifyUuid,
+                            configuredAuthUuid = proto.authCharacteristicUuid,
                             onSelectWriteTarget = { svc, ch -> selectedTargetChar = svc to ch },
                             onRead = onReadCharacteristic,
                             onToggleNotify = onToggleNotify,
+                            onAssignRole = onAssignCharacteristicRole,
                         )
                     }
                 }
@@ -744,13 +835,18 @@ private fun ExtendedControlChip(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GattServiceCard(
     service: GattServiceInfo,
     selectedTarget: Pair<String, String>?,
+    configuredWriteUuid: String,
+    configuredNotifyUuid: String,
+    configuredAuthUuid: String,
     onSelectWriteTarget: (String, String) -> Unit,
     onRead: (String, String) -> Unit,
     onToggleNotify: (String, String, Boolean) -> Unit,
+    onAssignRole: (String, String, String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -782,7 +878,7 @@ private fun GattServiceCard(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = service.displayName,
+                            text = "${service.displayName} (${service.characteristics.size})",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = TextPrimary,
                         )
@@ -809,10 +905,18 @@ private fun GattServiceCard(
                 ) {
                     service.characteristics.forEach { ch ->
                         val isTarget = selectedTarget?.second == ch.uuid
+                        val isConfiguredWrite = ch.uuid.equals(configuredWriteUuid, ignoreCase = true)
+                        val isConfiguredNotify = ch.uuid.equals(configuredNotifyUuid, ignoreCase = true)
+                        val isConfiguredAuth = configuredAuthUuid.isNotBlank() &&
+                            ch.uuid.equals(configuredAuthUuid, ignoreCase = true)
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = SurfacePill,
-                            border = if (isTarget) BorderStroke(1.dp, ElectricCyan) else null,
+                            border = if (isTarget || isConfiguredWrite || isConfiguredNotify || isConfiguredAuth) {
+                                BorderStroke(1.dp, ElectricCyan)
+                            } else {
+                                null
+                            },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
@@ -835,7 +939,10 @@ private fun GattServiceCard(
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
                                     if (ch.canRead) {
                                         OutlinedButton(
                                             onClick = { onRead(service.uuid, ch.uuid) },
@@ -859,8 +966,47 @@ private fun GattServiceCard(
                                                 color = if (isTarget) ElectricCyan else TextPrimary,
                                             )
                                         }
+                                        OutlinedButton(
+                                            onClick = { onAssignRole(service.uuid, ch.uuid, "WRITE") },
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isConfiguredWrite) EmeraldSignal else CardBorder,
+                                            ),
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Text(
+                                                if (isConfiguredWrite) "Write ✓" else "Đặt Write",
+                                                color = if (isConfiguredWrite) EmeraldSignal else TextPrimary,
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onAssignRole(service.uuid, ch.uuid, "AUTH") },
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isConfiguredAuth) AmberSignal else CardBorder,
+                                            ),
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Text(
+                                                if (isConfiguredAuth) "Auth ✓" else "Đặt Auth",
+                                                color = if (isConfiguredAuth) AmberSignal else TextPrimary,
+                                            )
+                                        }
                                     }
                                     if (ch.canNotify) {
+                                        OutlinedButton(
+                                            onClick = { onAssignRole(service.uuid, ch.uuid, "NOTIFY") },
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isConfiguredNotify) EmeraldSignal else CardBorder,
+                                            ),
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Text(
+                                                if (isConfiguredNotify) "Notify ✓" else "Đặt Notify",
+                                                color = if (isConfiguredNotify) EmeraldSignal else TextPrimary,
+                                            )
+                                        }
                                         IconButton(
                                             onClick = { onToggleNotify(service.uuid, ch.uuid, !ch.isNotifying) },
                                         ) {

@@ -91,6 +91,11 @@ data class DatBikeUiState(
     val isConnected: Boolean
         get() = connectionState == BleConnectionState.CONNECTED
 
+    val isProtocolMatchedOnBike: Boolean
+        get() = isConnected && discoveredServices.any { svc ->
+            svc.uuid.equals(settings.protocolConfig.primaryServiceUuid.trim(), ignoreCase = true)
+        }
+
     val unreadAlertsCount: Int
         get() = alerts.count { it.unread }
 }
@@ -713,29 +718,34 @@ class DatBikeViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun executeBikeCommand(command: BikeCommand) {
-        val hex = _uiState.value.settings.protocolConfig.hexFor(command)
+        val state = _uiState.value
+        val hex = state.settings.protocolConfig.hexFor(command)
         val sent = bleManager.sendCommandHex(command.labelVi, hex)
         if (sent) {
-            bleManager.updateTelemetryLocally { current ->
-                when (command) {
-                    BikeCommand.POWER_ON -> current.copy(isPowerOn = true, isLocked = false)
-                    BikeCommand.POWER_OFF -> current.copy(isPowerOn = false)
-                    BikeCommand.LOCK -> current.copy(isLocked = true, isPowerOn = false)
-                    BikeCommand.UNLOCK -> current.copy(isLocked = false)
-                    BikeCommand.TOGGLE_LEFT_TURN -> current.copy(
-                        leftTurnOn = !current.leftTurnOn,
-                        rightTurnOn = false,
-                    )
-                    BikeCommand.TOGGLE_RIGHT_TURN -> current.copy(
-                        rightTurnOn = !current.rightTurnOn,
-                        leftTurnOn = false,
-                    )
-                    BikeCommand.TOGGLE_HEADLIGHT -> current.copy(headlightOn = !current.headlightOn)
-                    BikeCommand.TOGGLE_REVERSE -> current.copy(reverseAssistOn = !current.reverseAssistOn)
-                    else -> current
+            if (state.isProtocolMatchedOnBike) {
+                bleManager.updateTelemetryLocally { current ->
+                    when (command) {
+                        BikeCommand.POWER_ON -> current.copy(isPowerOn = true, isLocked = false)
+                        BikeCommand.POWER_OFF -> current.copy(isPowerOn = false)
+                        BikeCommand.LOCK -> current.copy(isLocked = true, isPowerOn = false)
+                        BikeCommand.UNLOCK -> current.copy(isLocked = false)
+                        BikeCommand.TOGGLE_LEFT_TURN -> current.copy(
+                            leftTurnOn = !current.leftTurnOn,
+                            rightTurnOn = false,
+                        )
+                        BikeCommand.TOGGLE_RIGHT_TURN -> current.copy(
+                            rightTurnOn = !current.rightTurnOn,
+                            leftTurnOn = false,
+                        )
+                        BikeCommand.TOGGLE_HEADLIGHT -> current.copy(headlightOn = !current.headlightOn)
+                        BikeCommand.TOGGLE_REVERSE -> current.copy(reverseAssistOn = !current.reverseAssistOn)
+                        else -> current
+                    }
                 }
+                showToast("Đã gửi: ${command.labelVi}")
+            } else {
+                showToast("Đã ghi thử ${command.labelVi}, nhưng UUID giao thức chưa khớp xe. Mở tab Xe của tôi để xem 8 dịch vụ GATT.")
             }
-            showToast("Đã gửi: ${command.labelVi}")
         }
     }
 
@@ -842,6 +852,49 @@ class DatBikeViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearPacketLogs() {
         bleManager.clearPacketLogs()
+    }
+
+    fun scanAllGattCharacteristicsAndNotify() {
+        if (!_uiState.value.isConnected) {
+            showToast("Vui lòng kết nối xe qua Bluetooth trước")
+            return
+        }
+        bleManager.readAllReadableAndSubscribeAll()
+        showToast("Đang đọc giá trị & bật Notify toàn bộ dịch vụ GATT...")
+    }
+
+    fun buildGattDiagnosticReport(): String = bleManager.buildGattDiagnosticReport()
+
+    fun assignCharacteristicRole(serviceUuid: String, charUuid: String, role: String) {
+        updateSettings { current ->
+            val proto = current.protocolConfig
+            val updatedProto = when (role) {
+                "WRITE" -> proto.copy(
+                    primaryServiceUuid = serviceUuid,
+                    commandWriteUuid = charUuid,
+                )
+                "NOTIFY" -> proto.copy(
+                    primaryServiceUuid = serviceUuid,
+                    telemetryNotifyUuid = charUuid,
+                )
+                "AUTH" -> proto.copy(
+                    primaryServiceUuid = serviceUuid,
+                    authCharacteristicUuid = charUuid,
+                )
+                else -> proto
+            }
+            current.copy(protocolConfig = updatedProto)
+        }
+        if (role == "NOTIFY") {
+            bleManager.toggleNotifications(serviceUuid, charUuid, true)
+        }
+        val label = when (role) {
+            "WRITE" -> "Command Write"
+            "NOTIFY" -> "Telemetry Notify"
+            "AUTH" -> "Auth Handshake"
+            else -> role
+        }
+        showToast("Đã gán ${charUuid.take(8)} làm $label")
     }
 
     fun setEditQuickModesVisible(visible: Boolean) {

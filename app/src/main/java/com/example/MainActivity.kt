@@ -2,6 +2,9 @@ package com.example
 
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
@@ -37,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -121,6 +125,7 @@ fun DatBikeApp(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -355,6 +360,16 @@ fun DatBikeApp(
                                 }
                             },
                             onSendAuthHandshake = { viewModel.sendAuthHandshakeNow() },
+                            onScanAllGatt = { viewModel.scanAllGattCharacteristicsAndNotify() },
+                            onCopyGattReport = {
+                                val report = viewModel.buildGattDiagnosticReport()
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                clipboard?.setPrimaryClip(ClipData.newPlainText("DatBike GATT Report", report))
+                                viewModel.showToast("Đã sao chép cấu trúc ${uiState.discoveredServices.size} dịch vụ GATT vào bộ nhớ tạm")
+                            },
+                            onAssignCharacteristicRole = { svc, ch, role ->
+                                viewModel.assignCharacteristicRole(svc, ch, role)
+                            },
                         )
 
                         MainTab.SETTINGS -> SettingsScreen(

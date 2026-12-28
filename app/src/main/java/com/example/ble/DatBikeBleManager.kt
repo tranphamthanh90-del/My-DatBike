@@ -625,8 +625,11 @@ class DatBikeBleManager(
                 _statusMessage.value = "Xe yêu cầu ghép đôi xác thực bảo mật trước khi nhận lệnh."
                 return
             }
-            val resultText = if (status == BluetoothGatt.GATT_SUCCESS) "OK" else "Lỗi $status"
+            val resultText = if (status == BluetoothGatt.GATT_SUCCESS) "OK" else "Lỗi GATT $status"
             appendLog(PacketDirection.SYS, "Ghi $shortUuid: $resultText")
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                _statusMessage.value = "Xe từ chối gói lệnh trên $shortUuid (GATT status=$status)"
+            }
         }
     }
 
@@ -676,18 +679,23 @@ class DatBikeBleManager(
                     } catch (_: Exception) {
                     }
                 }
-                // 3. Subscribe to configured Dat Bike telemetry characteristic (or first vendor notify char)
-                val targetNotify = findCharacteristic(gatt, protocolConfig.telemetryNotifyUuid)
-                    ?: gatt.services
+                // 3. Subscribe to configured Dat Bike telemetry characteristic (or all vendor notify chars up to 4)
+                val configuredNotify = findCharacteristic(gatt, protocolConfig.telemetryNotifyUuid)
+                val notifyTargets = if (configuredNotify != null) {
+                    listOf(configuredNotify)
+                } else {
+                    gatt.services
                         .filterNot { isStandardSigService(it.uuid.toString()) }
                         .flatMap { it.characteristics }
-                        .firstOrNull {
+                        .filter {
                             (it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) ||
                                 (it.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0)
                         }
-                if (targetNotify != null) {
-                    enableNotificationsInternal(gatt, targetNotify)
-                    delay(200)
+                        .take(4)
+                }
+                notifyTargets.forEach { ch ->
+                    enableNotificationsInternal(gatt, ch)
+                    delay(250)
                 }
                 // 4. Send user-configured Auth Handshake packet if specified
                 if (protocolConfig.authHandshakeHex.isNotBlank()) {
@@ -701,6 +709,71 @@ class DatBikeBleManager(
                         overrideCharUuid = authCharUuid,
                     )
                 }
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun readAllReadableAndSubscribeAll() {
+        val gatt = activeGatt ?: return
+        if (!hasBlePermissions()) return
+        scope.launch {
+            gattMutex.withLock {
+                appendLog(PacketDirection.SYS, "Bắt đầu đọc & bật Notify toàn bộ dịch vụ GATT...")
+                val nonCoreServices = gatt.services.filterNot { isStandardSigService(it.uuid.toString()) }
+                for (service in nonCoreServices) {
+                    for (ch in service.characteristics) {
+                        val props = ch.properties
+                        if (props and BluetoothGattCharacteristic.PROPERTY_READ != 0) {
+                            try {
+                                gatt.readCharacteristic(ch)
+                                delay(240)
+                            } catch (_: Exception) {
+                            }
+                        }
+                        if ((props and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) ||
+                            (props and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0)
+                        ) {
+                            enableNotificationsInternal(gatt, ch)
+                            delay(240)
+                        }
+                    }
+                }
+                appendLog(PacketDirection.SYS, "Hoàn tất quét đọc & đăng ký Notify toàn bộ GATT")
+            }
+        }
+    }
+
+    fun buildGattDiagnosticReport(): String = buildString {
+        appendLine("=== DATBIKE BLE GATT REPORT ===")
+        appendLine("Bike: ${_connectedDeviceName.value ?: "N/A"} (${_connectedDeviceAddress.value ?: "N/A"})")
+        appendLine("State: ${_connectionState.value.name} | Bond: ${_bondState.value.name} | RSSI: ${_rssi.value ?: "--"} dBm")
+        appendLine("Config Service: ${protocolConfig.primaryServiceUuid}")
+        appendLine("Config Write:   ${protocolConfig.commandWriteUuid}")
+        appendLine("Config Notify:  ${protocolConfig.telemetryNotifyUuid}")
+        if (protocolConfig.authCharacteristicUuid.isNotBlank()) {
+            appendLine("Config Auth:    ${protocolConfig.authCharacteristicUuid}")
+        }
+        val services = _discoveredServices.value
+        appendLine("--- DISCOVERED SERVICES (${services.size}) ---")
+        services.forEachIndexed { idx, svc ->
+            appendLine("${idx + 1}. ${svc.uuid} (${svc.displayName})")
+            svc.characteristics.forEach { ch ->
+                val props = ch.properties.joinToString(",")
+                val ntf = if (ch.isNotifying) " [NOTIFYING]" else ""
+                appendLine("   - ${ch.uuid} [$props]$ntf")
+                if (!ch.lastValueHex.isNullOrBlank()) {
+                    val utf = ch.lastValueUtf8?.let { " (\"$it\")" }.orEmpty()
+                    appendLine("     VAL: ${ch.lastValueHex}$utf")
+                }
+            }
+        }
+        val logs = _packetLogs.value.take(20)
+        if (logs.isNotEmpty()) {
+            appendLine("--- RECENT LOGS (${logs.size}) ---")
+            logs.forEach { log ->
+                val hexPart = if (log.hexData.isNotBlank()) " | ${log.hexData}" else ""
+                appendLine("[${log.timestamp}] ${log.direction.name}: ${log.title}$hexPart")
             }
         }
     }
@@ -809,11 +882,13 @@ class DatBikeBleManager(
             _statusMessage.value = "Chuỗi lệnh Hex không hợp lệ: $hexString"
             return false
         }
-        val targetChar = findCharacteristic(
+        val exactTarget = findCharacteristic(
             gatt,
             overrideCharUuid ?: protocolConfig.commandWriteUuid,
             overrideServiceUuid ?: protocolConfig.primaryServiceUuid,
-        ) ?: gatt.services
+        )
+        val fallbackUsed = exactTarget == null
+        val targetChar = exactTarget ?: gatt.services
             .filterNot { isStandardSigService(it.uuid.toString()) }
             .flatMap { it.characteristics }
             .firstOrNull {
@@ -827,6 +902,7 @@ class DatBikeBleManager(
             return false
         }
 
+        val targetShortUuid = targetChar.uuid.toString().take(8)
         scope.launch {
             gattMutex.withLock {
                 try {
@@ -848,7 +924,8 @@ class DatBikeBleManager(
                         @Suppress("DEPRECATION")
                         gatt.writeCharacteristic(targetChar)
                     }
-                    appendLog(PacketDirection.TX, label, bytes.toHexString())
+                    val suffix = if (fallbackUsed) " -> $targetShortUuid (tạm)" else " -> $targetShortUuid"
+                    appendLog(PacketDirection.TX, "$label$suffix", bytes.toHexString())
                 } catch (e: Exception) {
                     appendLog(PacketDirection.SYS, "Gửi lệnh thất bại: ${e.localizedMessage}")
                 }
