@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Refresh
@@ -113,6 +114,7 @@ fun MyBikeScreen(
     onScanAllGatt: () -> Unit,
     onCopyGattReport: () -> Unit,
     onAssignCharacteristicRole: (serviceUuid: String, charUuid: String, role: String) -> Unit,
+    onOpenNfcAuth: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -254,8 +256,36 @@ fun MyBikeScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Gửi Auth Hex", color = ElectricCyan)
+                            Text("Auth Hex", color = ElectricCyan, maxLines = 1)
                         }
+                    }
+                    OutlinedButton(
+                        onClick = onOpenNfcAuth,
+                        border = BorderStroke(
+                            1.dp,
+                            if (uiState.nfcAuthenticatedUid != null) EmeraldSignal else ElectricCyan.copy(alpha = 0.7f),
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("my_bike_nfc_auth_btn"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Nfc,
+                            contentDescription = null,
+                            tint = if (uiState.nfcAuthenticatedUid != null) EmeraldSignal else ElectricCyan,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (uiState.nfcAuthenticatedCardLabel != null) {
+                                "Đã xác thực NFC: ${uiState.nfcAuthenticatedCardLabel}"
+                            } else {
+                                "Xác thực qua thẻ NFC (${uiState.savedNfcCards.size} thẻ)"
+                            },
+                            color = if (uiState.nfcAuthenticatedUid != null) EmeraldSignal else ElectricCyan,
+                        )
                     }
                 }
             }

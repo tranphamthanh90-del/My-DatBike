@@ -60,6 +60,7 @@ import com.example.ui.screens.EditQuickModesSheet
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MyBikeScreen
 import com.example.ui.screens.NavigationSyncSheet
+import com.example.ui.screens.NfcAuthSheet
 import com.example.ui.screens.PinVerificationDialog
 import com.example.ui.screens.SettingsDetailSheet
 import com.example.ui.screens.SettingsScreen
@@ -337,6 +338,7 @@ fun DatBikeApp(
                             onStopNavigation = { viewModel.stopNavigation() },
                             onOpenAlerts = { viewModel.openAlertsSheet() },
                             onDismissAlert = { viewModel.dismissAlert(it) },
+                            onOpenNfcAuth = { viewModel.openNfcAuthSheet() },
                         )
 
                         MainTab.MY_BIKE -> MyBikeScreen(
@@ -370,6 +372,7 @@ fun DatBikeApp(
                             onAssignCharacteristicRole = { svc, ch, role ->
                                 viewModel.assignCharacteristicRole(svc, ch, role)
                             },
+                            onOpenNfcAuth = { viewModel.openNfcAuthSheet() },
                         )
 
                         MainTab.SETTINGS -> SettingsScreen(
@@ -450,6 +453,24 @@ fun DatBikeApp(
         )
     }
 
+    if (uiState.showNfcAuthSheet) {
+        NfcAuthSheet(
+            uiState = uiState,
+            onTagScanned = { scanned ->
+                if (uiState.settings.hapticFeedbackEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                viewModel.onNfcTagScanned(scanned)
+            },
+            onRegisterCard = { label -> viewModel.registerLastScannedNfcCard(label) },
+            onSendCardToBike = { card -> viewModel.sendSavedNfcCardToBike(card) },
+            onRemoveCard = { uid -> viewModel.removeNfcCard(uid) },
+            onClearSessionAuth = { viewModel.clearNfcSessionAuth() },
+            onUpdateSettings = { viewModel.updateSettings(it) },
+            onDismiss = { viewModel.closeNfcAuthSheet() },
+        )
+    }
+
     uiState.activeSettingsSheet?.let { sheetType ->
         SettingsDetailSheet(
             sheetType = sheetType,
@@ -459,6 +480,7 @@ fun DatBikeApp(
             onRenameBike = { name, model -> viewModel.renameActiveBike(name, model) },
             onResetAll = { viewModel.resetAllData() },
             onOpenQuickModesEditor = { viewModel.setEditQuickModesVisible(true) },
+            onOpenNfcAuth = { viewModel.openNfcAuthSheet() },
             onDismiss = { viewModel.closeSettingsSheet() },
         )
     }

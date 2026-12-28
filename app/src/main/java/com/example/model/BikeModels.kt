@@ -200,12 +200,32 @@ enum class DangerZoneAction {
     VEHICLE_FIRMWARE,
 }
 
+data class SavedNfcCard(
+    val uidHex: String,
+    val label: String,
+    val techSummary: String = "ISO 14443-A (NfcA)",
+    val atqaSak: String = "",
+    val ndefText: String? = null,
+    val addedAtEpochMs: Long = System.currentTimeMillis(),
+    val lastVerifiedEpochMs: Long = 0L,
+)
+
+data class NfcTagScanResult(
+    val uidHex: String,
+    val rawUidBytesHex: String,
+    val techSummary: String,
+    val atqaSak: String = "",
+    val ndefText: String? = null,
+    val scannedAtEpochMs: Long = System.currentTimeMillis(),
+)
+
 data class BleProtocolConfig(
     val primaryServiceUuid: String = "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
     val commandWriteUuid: String = "6e400002-b5a3-f393-e0a9-e50e24dcca9e",
     val telemetryNotifyUuid: String = "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
     val authCharacteristicUuid: String = "",
     val authHandshakeHex: String = "",
+    val nfcAuthHeaderHex: String = "",
     val cmdPowerOnHex: String = "A5 01 01 01",
     val cmdPowerOffHex: String = "A5 01 01 00",
     val cmdLockHex: String = "A5 01 02 01",
@@ -275,6 +295,8 @@ data class AppSettings(
     val keepScreenOn: Boolean = false,
     val pinProtectionEnabled: Boolean = false,
     val pinCode: String = "",
+    val nfcAuthRequired: Boolean = false,
+    val nfcAutoSyncUidToBike: Boolean = true,
     val warrantySafeMode: Boolean = true,
     val speedLimitModeEnabled: Boolean = false,
     val eceModeEnabled: Boolean = false,

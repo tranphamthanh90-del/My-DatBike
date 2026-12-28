@@ -19,11 +19,14 @@ import com.example.model.GattServiceInfo
 import com.example.model.MainTab
 import com.example.model.NavManeuver
 import com.example.model.NavigationStep
+import com.example.model.NfcTagScanResult
 import com.example.model.QuickActionType
 import com.example.model.SavedBikeProfile
+import com.example.model.SavedNfcCard
 import com.example.model.ScannedBleDevice
 import com.example.model.TripRecord
 import com.example.model.VehicleTelemetry
+import com.example.nfc.DatBikeNfcHelper
 import com.example.notifications.DatBikeNotificationHelper
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -51,6 +54,8 @@ data class DatBikeUiState(
     val isBluetoothEnabled: Boolean = false,
     val hasBlePermissions: Boolean = false,
     val hasNotificationPermission: Boolean = true,
+    val isNfcSupported: Boolean = false,
+    val isNfcEnabled: Boolean = false,
     val connectionState: BleConnectionState = BleConnectionState.DISCONNECTED,
     val bondState: BleBondState = BleBondState.NONE,
     val connectedAddress: String? = null,
@@ -65,18 +70,24 @@ data class DatBikeUiState(
     val savedBikes: List<SavedBikeProfile> = emptyList(),
     val activeBikeAddress: String? = null,
     val trips: List<TripRecord> = emptyList(),
+    val savedNfcCards: List<SavedNfcCard> = emptyList(),
+    val lastScannedNfcTag: NfcTagScanResult? = null,
+    val nfcAuthenticatedUid: String? = null,
+    val nfcAuthenticatedCardLabel: String? = null,
     val navigationState: ActiveNavigationState = ActiveNavigationState(),
     val alerts: List<BikeAlertItem> = emptyList(),
     val sharedDestinationDraft: String = "",
     val settings: AppSettings = AppSettings(),
     val settingsSearchQuery: String = "",
     val showScannerSheet: Boolean = false,
+    val showNfcAuthSheet: Boolean = false,
     val showEditQuickModesSheet: Boolean = false,
     val showNavigationSheet: Boolean = false,
     val showAlertsSheet: Boolean = false,
     val showAdvancedScreen: Boolean = false,
     val activeSettingsSheet: SettingsSheetType? = null,
     val pendingPinCommand: BikeCommand? = null,
+    val pendingNfcCommand: BikeCommand? = null,
     val snackbarMessage: String? = null,
 ) {
     val activeBikeProfile: SavedBikeProfile?
@@ -115,6 +126,8 @@ class DatBikeViewModel(application: Application) : AndroidViewModel(application)
             isBluetoothEnabled = bleManager.isBluetoothEnabled.value,
             hasBlePermissions = bleManager.hasBlePermissions(),
             hasNotificationPermission = notificationHelper.hasNotificationPermission(),
+            isNfcSupported = DatBikeNfcHelper.isNfcSupported(application.applicationContext),
+            isNfcEnabled = DatBikeNfcHelper.isNfcEnabled(application.applicationContext),
         ),
     )
     val uiState: StateFlow<DatBikeUiState> = _uiState.asStateFlow()
@@ -274,6 +287,11 @@ class DatBikeViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update { it.copy(trips = trips) }
             }
         }
+        viewModelScope.launch {
+            repository.savedNfcCardsFlow.collect { cards ->
+                _uiState.update { it.copy(savedNfcCards = cards) }
+            }
+        }
     }
 
     private fun evaluateSmartKeyProximity(liveRssi: Int) {
@@ -332,12 +350,15 @@ class DatBikeViewModel(application: Application) : AndroidViewModel(application)
     fun refreshBluetoothAndPermissions() {
         bleManager.refreshAdapterState()
         bleManager.refreshBondedDevices()
+        val appCtx = getApplication<Application>().applicationContext
         _uiState.update {
             it.copy(
                 hasBlePermissions = bleManager.hasBlePermissions(),
                 hasNotificationPermission = notificationHelper.hasNotificationPermission(),
                 isBluetoothEnabled = bleManager.isBluetoothEnabled.value,
                 isBluetoothSupported = bleManager.isBluetoothSupported.value,
+                isNfcSupported = DatBikeNfcHelper.isNfcSupported(appCtx),
+                isNfcEnabled = DatBikeNfcHelper.isNfcEnabled(appCtx),
             )
         }
     }
@@ -696,11 +717,135 @@ class DatBikeViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val sensitive = command == BikeCommand.POWER_ON || command == BikeCommand.UNLOCK
+        if (sensitive && state.settings.nfcAuthRequired && state.nfcAuthenticatedUid == null) {
+            refreshBluetoothAndPermissions()
+            _uiState.update {
+                it.copy(
+                    pendingNfcCommand = command,
+                    showNfcAuthSheet = true,
+                )
+            }
+            return
+        }
         if (sensitive && state.settings.pinProtectionEnabled && state.settings.pinCode.length == 4) {
             _uiState.update { it.copy(pendingPinCommand = command) }
         } else {
             executeBikeCommand(command)
         }
+    }
+
+    fun openNfcAuthSheet() {
+        refreshBluetoothAndPermissions()
+        _uiState.update { it.copy(showNfcAuthSheet = true) }
+    }
+
+    fun closeNfcAuthSheet() {
+        _uiState.update { it.copy(showNfcAuthSheet = false, pendingNfcCommand = null) }
+    }
+
+    fun onNfcTagScanned(result: NfcTagScanResult) {
+        val state = _uiState.value
+        val matchedCard = state.savedNfcCards.firstOrNull {
+            it.uidHex.equals(result.uidHex, ignoreCase = true)
+        }
+        _uiState.update { it.copy(lastScannedNfcTag = result) }
+
+        if (matchedCard != null) {
+            viewModelScope.launch {
+                repository.markNfcCardVerified(matchedCard.uidHex)
+            }
+            _uiState.update {
+                it.copy(
+                    nfcAuthenticatedUid = matchedCard.uidHex,
+                    nfcAuthenticatedCardLabel = matchedCard.label,
+                )
+            }
+            if (state.settings.nfcAutoSyncUidToBike && state.isConnected) {
+                bleManager.sendNfcUidAuthPacket(result.rawUidBytesHex)
+            }
+            val pending = state.pendingNfcCommand
+            if (pending != null) {
+                _uiState.update { it.copy(pendingNfcCommand = null, showNfcAuthSheet = false) }
+                executeBikeCommand(pending)
+                showToast("Xác thực NFC \"${matchedCard.label}\" thành công · Đã thực hiện lệnh")
+            } else {
+                val syncNote = if (state.isConnected && state.settings.nfcAutoSyncUidToBike) {
+                    " & đã gửi UID lên xe"
+                } else {
+                    ""
+                }
+                showToast("Xác thực thẻ NFC \"${matchedCard.label}\" thành công$syncNote")
+            }
+        } else if (state.pendingNfcCommand != null) {
+            showToast("Thẻ NFC (${result.uidHex}) chưa được đăng ký. Bấm Lưu thẻ để đăng ký thẻ của xe.")
+        } else {
+            showToast("Đã đọc thẻ NFC (${result.uidHex}) · Bấm \"Lưu thẻ này\" để đăng ký xác thực")
+        }
+    }
+
+    fun registerLastScannedNfcCard(customLabel: String) {
+        val scanned = _uiState.value.lastScannedNfcTag ?: return
+        val label = customLabel.trim().ifEmpty {
+            "Thẻ NFC Dat Bike #${_uiState.value.savedNfcCards.size + 1}"
+        }
+        val card = SavedNfcCard(
+            uidHex = scanned.uidHex,
+            label = label,
+            techSummary = scanned.techSummary,
+            atqaSak = scanned.atqaSak,
+            ndefText = scanned.ndefText,
+            addedAtEpochMs = System.currentTimeMillis(),
+            lastVerifiedEpochMs = System.currentTimeMillis(),
+        )
+        viewModelScope.launch {
+            repository.saveNfcCard(card)
+        }
+        _uiState.update {
+            it.copy(
+                nfcAuthenticatedUid = card.uidHex,
+                nfcAuthenticatedCardLabel = card.label,
+            )
+        }
+        if (_uiState.value.isConnected && _uiState.value.settings.nfcAutoSyncUidToBike) {
+            bleManager.sendNfcUidAuthPacket(scanned.rawUidBytesHex)
+        }
+        val pending = _uiState.value.pendingNfcCommand
+        if (pending != null) {
+            _uiState.update { it.copy(pendingNfcCommand = null, showNfcAuthSheet = false) }
+            executeBikeCommand(pending)
+        }
+        showToast("Đã đăng ký và xác thực thẻ NFC \"$label\"")
+    }
+
+    fun sendSavedNfcCardToBike(card: SavedNfcCard) {
+        if (!_uiState.value.isConnected) {
+            showToast("Vui lòng kết nối xe qua Bluetooth trước")
+            return
+        }
+        val spacedHex = card.uidHex.replace(":", " ")
+        val sent = bleManager.sendNfcUidAuthPacket(spacedHex)
+        if (sent) {
+            showToast("Đã gửi UID thẻ \"${card.label}\" ($spacedHex) lên xe qua BLE")
+        }
+    }
+
+    fun removeNfcCard(uidHex: String) {
+        viewModelScope.launch {
+            repository.removeNfcCard(uidHex)
+        }
+        if (_uiState.value.nfcAuthenticatedUid.equals(uidHex, ignoreCase = true)) {
+            _uiState.update {
+                it.copy(nfcAuthenticatedUid = null, nfcAuthenticatedCardLabel = null)
+            }
+        }
+        showToast("Đã xoá thẻ NFC khỏi danh sách")
+    }
+
+    fun clearNfcSessionAuth() {
+        _uiState.update {
+            it.copy(nfcAuthenticatedUid = null, nfcAuthenticatedCardLabel = null)
+        }
+        showToast("Đã khoá lại phiên xác thực NFC")
     }
 
     fun confirmPinAndExecute(enteredPin: String): Boolean {

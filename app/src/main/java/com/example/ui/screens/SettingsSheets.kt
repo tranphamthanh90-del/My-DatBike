@@ -156,6 +156,7 @@ fun SettingsDetailSheet(
     onRenameBike: (String, String) -> Unit,
     onResetAll: () -> Unit,
     onOpenQuickModesEditor: () -> Unit,
+    onOpenNfcAuth: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -388,11 +389,31 @@ fun SettingsDetailSheet(
                         colors = datBikeTextFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Text(
-                        text = "Thẻ NFC và chia sẻ quyền lái xe được quản lý đồng bộ cùng bộ điều khiển trung tâm trên xe Dat Bike.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                    HorizontalDivider(color = CardBorder)
+                    SettingSwitchRow(
+                        title = "Xác thực bằng thẻ NFC khi Bật nguồn / Mở khoá",
+                        subtitle = "Đã đăng ký ${uiState.savedNfcCards.size} thẻ NFC · Quẹt thẻ vào mặt lưng điện thoại",
+                        checked = settings.nfcAuthRequired,
+                        onCheckedChange = { checked ->
+                            onUpdateSettings { it.copy(nfcAuthRequired = checked) }
+                        },
                     )
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            onOpenNfcAuth()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ElectricCyan,
+                            contentColor = OnElectricCyan,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_open_nfc_manager_btn"),
+                    ) {
+                        Text("Quét & quản lý thẻ NFC của xe")
+                    }
                 }
 
                 SettingsSheetType.ALERTS -> {
@@ -527,6 +548,7 @@ fun SettingsDetailSheet(
                     var notifyUuid by remember { mutableStateOf(proto.telemetryNotifyUuid) }
                     var authCharUuid by remember { mutableStateOf(proto.authCharacteristicUuid) }
                     var authHandshakeHex by remember { mutableStateOf(proto.authHandshakeHex) }
+                    var nfcAuthHeaderHex by remember { mutableStateOf(proto.nfcAuthHeaderHex) }
                     var powerOnHex by remember { mutableStateOf(proto.cmdPowerOnHex) }
                     var powerOffHex by remember { mutableStateOf(proto.cmdPowerOffHex) }
                     var lockHex by remember { mutableStateOf(proto.cmdLockHex) }
@@ -557,6 +579,7 @@ fun SettingsDetailSheet(
                     HorizontalDivider(color = CardBorder)
                     MonoField("Auth Characteristic UUID (tuỳ chọn)", authCharUuid) { authCharUuid = it }
                     MonoField("Hex Gói tin xác thực (Auth Handshake)", authHandshakeHex) { authHandshakeHex = it }
+                    MonoField("Header Hex Gói xác thực NFC (tuỳ chọn)", nfcAuthHeaderHex) { nfcAuthHeaderHex = it }
                     HorizontalDivider(color = CardBorder)
                     MonoField("Hex Bật nguồn", powerOnHex) { powerOnHex = it }
                     MonoField("Hex Tắt nguồn", powerOffHex) { powerOffHex = it }
@@ -582,6 +605,7 @@ fun SettingsDetailSheet(
                                     telemetryNotifyUuid = notifyUuid.trim(),
                                     authCharacteristicUuid = authCharUuid.trim(),
                                     authHandshakeHex = authHandshakeHex.trim(),
+                                    nfcAuthHeaderHex = nfcAuthHeaderHex.trim(),
                                     cmdPowerOnHex = powerOnHex.trim(),
                                     cmdPowerOffHex = powerOffHex.trim(),
                                     cmdLockHex = lockHex.trim(),

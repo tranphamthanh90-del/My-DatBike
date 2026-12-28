@@ -988,6 +988,19 @@ class DatBikeBleManager(
         return sent to hex
     }
 
+    fun sendNfcUidAuthPacket(rawUidHexSpaced: String): Boolean {
+        val header = protocolConfig.nfcAuthHeaderHex.trim()
+        val fullHex = if (header.isNotEmpty()) "$header $rawUidHexSpaced" else rawUidHexSpaced
+        val targetChar = protocolConfig.authCharacteristicUuid.trim()
+            .ifEmpty { protocolConfig.commandWriteUuid }
+        return sendCommandHex(
+            label = "Xác thực thẻ NFC (UID)",
+            hexString = fullHex,
+            overrideServiceUuid = protocolConfig.primaryServiceUuid,
+            overrideCharUuid = targetChar,
+        )
+    }
+
     private fun stripVietnameseAccentsForHud(input: String): String {
         val normalized = java.text.Normalizer.normalize(input, java.text.Normalizer.Form.NFD)
         return normalized
@@ -1177,6 +1190,10 @@ class DatBikeBleManager(
         uuid.startsWith("00001801") -> "Generic Attribute"
         uuid.startsWith("0000180a") -> "Thông tin thiết bị (0x180A)"
         uuid.startsWith("0000180f") -> "Dịch vụ Pin (0x180F)"
+        uuid == "10cb0217-ff02-4474-a1ef-6fd88b5bdaea" -> "Dat Bike Quantum Service #1"
+        uuid == "cf6900a7-4520-4a4c-977c-82979e8baccf" -> "Dat Bike Quantum Service #2"
+        uuid == "d4905f67-8931-4faa-8c61-86ec7490f3c5" -> "Dat Bike Quantum Core (#3)"
+        uuid == "5b6d1069-a0bc-4875-ba5b-fdc94647d918" -> "Dat Bike Quantum Service #4"
         uuid == protocolConfig.primaryServiceUuid.lowercase(Locale.ROOT) -> "Dat Bike Control UART"
         else -> "Dịch vụ tuỳ chỉnh"
     }

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.LockClock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Sensors
@@ -73,6 +74,7 @@ import com.example.ui.theme.AmberSignal
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.EmeraldSignal
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.ObsidianBackground
 import com.example.ui.theme.OnElectricCyan
@@ -101,6 +103,7 @@ fun HomeScreen(
     onStopNavigation: () -> Unit,
     onOpenAlerts: () -> Unit,
     onDismissAlert: (Long) -> Unit,
+    onOpenNfcAuth: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -320,6 +323,35 @@ fun HomeScreen(
                     },
                     highlighted = telemetry.isPowerOn,
                 )
+                val nfcVerified = uiState.nfcAuthenticatedUid != null
+                Surface(
+                    onClick = onOpenNfcAuth,
+                    shape = RoundedCornerShape(10.dp),
+                    color = SurfacePill,
+                    border = BorderStroke(
+                        1.dp,
+                        if (nfcVerified) EmeraldSignal.copy(alpha = 0.6f) else ElectricCyan.copy(alpha = 0.45f),
+                    ),
+                    modifier = Modifier.testTag("home_nfc_auth_chip"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Nfc,
+                            contentDescription = "Xác thực thẻ NFC",
+                            tint = if (nfcVerified) EmeraldSignal else ElectricCyan,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = if (nfcVerified) "NFC ✓" else "NFC",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (nfcVerified) EmeraldSignal else ElectricCyan,
+                        )
+                    }
+                }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {

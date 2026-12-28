@@ -12,6 +12,7 @@ import com.example.model.AppSettings
 import com.example.model.BleProtocolConfig
 import com.example.model.QuickActionType
 import com.example.model.SavedBikeProfile
+import com.example.model.SavedNfcCard
 import com.example.model.TripRecord
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -51,6 +52,8 @@ class DatBikePreferencesRepository(
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val PIN_ENABLED = booleanPreferencesKey("pin_enabled")
         val PIN_CODE = stringPreferencesKey("pin_code")
+        val NFC_AUTH_REQUIRED = booleanPreferencesKey("nfc_auth_required")
+        val NFC_AUTO_SYNC_UID = booleanPreferencesKey("nfc_auto_sync_uid")
         val WARRANTY_SAFE_MODE = booleanPreferencesKey("warranty_safe_mode")
         val SPEED_LIMIT_MODE = booleanPreferencesKey("speed_limit_mode")
         val ECE_MODE = booleanPreferencesKey("ece_mode")
@@ -61,6 +64,7 @@ class DatBikePreferencesRepository(
         val SAVED_BIKES_JSON = stringPreferencesKey("saved_bikes_json")
         val ACTIVE_BIKE_ADDRESS = stringPreferencesKey("active_bike_address")
         val TRIPS_JSON = stringPreferencesKey("trips_json")
+        val SAVED_NFC_CARDS_JSON = stringPreferencesKey("saved_nfc_cards_json")
     }
 
     val settingsFlow: Flow<AppSettings> = context.datBikeDataStore.data.map { prefs ->
@@ -97,6 +101,8 @@ class DatBikePreferencesRepository(
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: default.keepScreenOn,
             pinProtectionEnabled = prefs[Keys.PIN_ENABLED] ?: default.pinProtectionEnabled,
             pinCode = prefs[Keys.PIN_CODE] ?: default.pinCode,
+            nfcAuthRequired = prefs[Keys.NFC_AUTH_REQUIRED] ?: default.nfcAuthRequired,
+            nfcAutoSyncUidToBike = prefs[Keys.NFC_AUTO_SYNC_UID] ?: default.nfcAutoSyncUidToBike,
             warrantySafeMode = prefs[Keys.WARRANTY_SAFE_MODE] ?: default.warrantySafeMode,
             speedLimitModeEnabled = prefs[Keys.SPEED_LIMIT_MODE] ?: default.speedLimitModeEnabled,
             eceModeEnabled = prefs[Keys.ECE_MODE] ?: default.eceModeEnabled,
@@ -116,6 +122,10 @@ class DatBikePreferencesRepository(
 
     val tripsFlow: Flow<List<TripRecord>> = context.datBikeDataStore.data.map { prefs ->
         parseTripsJson(prefs[Keys.TRIPS_JSON])
+    }
+
+    val savedNfcCardsFlow: Flow<List<SavedNfcCard>> = context.datBikeDataStore.data.map { prefs ->
+        parseNfcCardsJson(prefs[Keys.SAVED_NFC_CARDS_JSON])
     }
 
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
@@ -147,6 +157,8 @@ class DatBikePreferencesRepository(
             prefs[Keys.KEEP_SCREEN_ON] = updated.keepScreenOn
             prefs[Keys.PIN_ENABLED] = updated.pinProtectionEnabled
             prefs[Keys.PIN_CODE] = updated.pinCode
+            prefs[Keys.NFC_AUTH_REQUIRED] = updated.nfcAuthRequired
+            prefs[Keys.NFC_AUTO_SYNC_UID] = updated.nfcAutoSyncUidToBike
             prefs[Keys.WARRANTY_SAFE_MODE] = updated.warrantySafeMode
             prefs[Keys.SPEED_LIMIT_MODE] = updated.speedLimitModeEnabled
             prefs[Keys.ECE_MODE] = updated.eceModeEnabled
@@ -206,6 +218,40 @@ class DatBikePreferencesRepository(
         }
     }
 
+    suspend fun saveNfcCard(card: SavedNfcCard) {
+        context.datBikeDataStore.edit { prefs ->
+            val existing = parseNfcCardsJson(prefs[Keys.SAVED_NFC_CARDS_JSON]).toMutableList()
+            val idx = existing.indexOfFirst { it.uidHex.equals(card.uidHex, ignoreCase = true) }
+            if (idx >= 0) {
+                existing[idx] = card
+            } else {
+                existing.add(0, card)
+            }
+            prefs[Keys.SAVED_NFC_CARDS_JSON] = encodeNfcCardsJson(existing)
+        }
+    }
+
+    suspend fun markNfcCardVerified(uidHex: String) {
+        context.datBikeDataStore.edit { prefs ->
+            val existing = parseNfcCardsJson(prefs[Keys.SAVED_NFC_CARDS_JSON]).map { card ->
+                if (card.uidHex.equals(uidHex, ignoreCase = true)) {
+                    card.copy(lastVerifiedEpochMs = System.currentTimeMillis())
+                } else {
+                    card
+                }
+            }
+            prefs[Keys.SAVED_NFC_CARDS_JSON] = encodeNfcCardsJson(existing)
+        }
+    }
+
+    suspend fun removeNfcCard(uidHex: String) {
+        context.datBikeDataStore.edit { prefs ->
+            val updated = parseNfcCardsJson(prefs[Keys.SAVED_NFC_CARDS_JSON])
+                .filterNot { it.uidHex.equals(uidHex, ignoreCase = true) }
+            prefs[Keys.SAVED_NFC_CARDS_JSON] = encodeNfcCardsJson(updated)
+        }
+    }
+
     suspend fun clearAllSavedData() {
         context.datBikeDataStore.edit { it.clear() }
     }
@@ -243,6 +289,8 @@ class DatBikePreferencesRepository(
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: default.keepScreenOn,
             pinProtectionEnabled = prefs[Keys.PIN_ENABLED] ?: default.pinProtectionEnabled,
             pinCode = prefs[Keys.PIN_CODE] ?: default.pinCode,
+            nfcAuthRequired = prefs[Keys.NFC_AUTH_REQUIRED] ?: default.nfcAuthRequired,
+            nfcAutoSyncUidToBike = prefs[Keys.NFC_AUTO_SYNC_UID] ?: default.nfcAutoSyncUidToBike,
             warrantySafeMode = prefs[Keys.WARRANTY_SAFE_MODE] ?: default.warrantySafeMode,
             speedLimitModeEnabled = prefs[Keys.SPEED_LIMIT_MODE] ?: default.speedLimitModeEnabled,
             eceModeEnabled = prefs[Keys.ECE_MODE] ?: default.eceModeEnabled,
@@ -263,6 +311,7 @@ class DatBikePreferencesRepository(
                 telemetryNotifyUuid = obj.optString("ntf", def.telemetryNotifyUuid),
                 authCharacteristicUuid = obj.optString("authChar", def.authCharacteristicUuid),
                 authHandshakeHex = obj.optString("authHex", def.authHandshakeHex),
+                nfcAuthHeaderHex = obj.optString("nfcHdr", def.nfcAuthHeaderHex),
                 cmdPowerOnHex = obj.optString("pwrOn", def.cmdPowerOnHex),
                 cmdPowerOffHex = obj.optString("pwrOff", def.cmdPowerOffHex),
                 cmdLockHex = obj.optString("lock", def.cmdLockHex),
@@ -295,6 +344,7 @@ class DatBikePreferencesRepository(
         put("ntf", cfg.telemetryNotifyUuid)
         put("authChar", cfg.authCharacteristicUuid)
         put("authHex", cfg.authHandshakeHex)
+        put("nfcHdr", cfg.nfcAuthHeaderHex)
         put("pwrOn", cfg.cmdPowerOnHex)
         put("pwrOff", cfg.cmdPowerOffHex)
         put("lock", cfg.cmdLockHex)
@@ -386,6 +436,47 @@ class DatBikePreferencesRepository(
                     put("distance", t.distanceKm.toDouble())
                     put("maxSpeed", t.maxSpeedKmh.toDouble())
                     put("batDelta", t.batteryDeltaPercent)
+                },
+            )
+        }
+    }.toString()
+
+    private fun parseNfcCardsJson(raw: String?): List<SavedNfcCard> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        SavedNfcCard(
+                            uidHex = o.getString("uid"),
+                            label = o.optString("label", "Thẻ NFC Dat Bike"),
+                            techSummary = o.optString("tech", "NfcA"),
+                            atqaSak = o.optString("atqaSak", ""),
+                            ndefText = o.optString("ndef", "").takeIf { it.isNotBlank() },
+                            addedAtEpochMs = o.optLong("addedAt", 0L),
+                            lastVerifiedEpochMs = o.optLong("lastVerified", 0L),
+                        ),
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun encodeNfcCardsJson(cards: List<SavedNfcCard>): String = JSONArray().apply {
+        cards.forEach { c ->
+            put(
+                JSONObject().apply {
+                    put("uid", c.uidHex)
+                    put("label", c.label)
+                    put("tech", c.techSummary)
+                    put("atqaSak", c.atqaSak)
+                    put("ndef", c.ndefText ?: "")
+                    put("addedAt", c.addedAtEpochMs)
+                    put("lastVerified", c.lastVerifiedEpochMs)
                 },
             )
         }
