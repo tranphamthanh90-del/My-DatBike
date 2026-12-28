@@ -8,6 +8,12 @@ enum class BleConnectionState {
     CONNECTED,
 }
 
+enum class BleBondState {
+    NONE,
+    BONDING,
+    BONDED,
+}
+
 enum class MainTab {
     HOME,
     MY_BIKE,
@@ -50,6 +56,7 @@ data class ScannedBleDevice(
     val name: String?,
     val rssi: Int,
     val isDatBikeCandidate: Boolean,
+    val isBonded: Boolean = false,
     val serviceUuids: List<String> = emptyList(),
     val lastSeenMs: Long = System.currentTimeMillis(),
 )
@@ -197,6 +204,8 @@ data class BleProtocolConfig(
     val primaryServiceUuid: String = "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
     val commandWriteUuid: String = "6e400002-b5a3-f393-e0a9-e50e24dcca9e",
     val telemetryNotifyUuid: String = "6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+    val authCharacteristicUuid: String = "",
+    val authHandshakeHex: String = "",
     val cmdPowerOnHex: String = "A5 01 01 01",
     val cmdPowerOffHex: String = "A5 01 01 00",
     val cmdLockHex: String = "A5 01 02 01",

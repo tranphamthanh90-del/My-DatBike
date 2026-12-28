@@ -519,6 +519,8 @@ fun SettingsDetailSheet(
                     var serviceUuid by remember { mutableStateOf(proto.primaryServiceUuid) }
                     var writeUuid by remember { mutableStateOf(proto.commandWriteUuid) }
                     var notifyUuid by remember { mutableStateOf(proto.telemetryNotifyUuid) }
+                    var authCharUuid by remember { mutableStateOf(proto.authCharacteristicUuid) }
+                    var authHandshakeHex by remember { mutableStateOf(proto.authHandshakeHex) }
                     var powerOnHex by remember { mutableStateOf(proto.cmdPowerOnHex) }
                     var powerOffHex by remember { mutableStateOf(proto.cmdPowerOffHex) }
                     var lockHex by remember { mutableStateOf(proto.cmdLockHex) }
@@ -538,7 +540,7 @@ fun SettingsDetailSheet(
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                     )
                     Text(
-                        text = "Tuỳ chỉnh UUID dịch vụ GATT và mã lệnh Hex theo đúng phiên bản firmware xe Dat Bike của bạn.",
+                        text = "Tuỳ chỉnh UUID dịch vụ GATT, gói tin xác thực (Auth Handshake) tự động gửi khi kết nối và mã lệnh Hex theo phiên bản firmware xe Dat Bike của bạn.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                     )
@@ -546,6 +548,9 @@ fun SettingsDetailSheet(
                     MonoField("Primary Service UUID", serviceUuid) { serviceUuid = it }
                     MonoField("Command Write Characteristic UUID", writeUuid) { writeUuid = it }
                     MonoField("Telemetry Notify Characteristic UUID", notifyUuid) { notifyUuid = it }
+                    HorizontalDivider(color = CardBorder)
+                    MonoField("Auth Characteristic UUID (tuỳ chọn)", authCharUuid) { authCharUuid = it }
+                    MonoField("Hex Gói tin xác thực (Auth Handshake)", authHandshakeHex) { authHandshakeHex = it }
                     HorizontalDivider(color = CardBorder)
                     MonoField("Hex Bật nguồn", powerOnHex) { powerOnHex = it }
                     MonoField("Hex Tắt nguồn", powerOffHex) { powerOffHex = it }
@@ -569,6 +574,8 @@ fun SettingsDetailSheet(
                                     primaryServiceUuid = serviceUuid.trim(),
                                     commandWriteUuid = writeUuid.trim(),
                                     telemetryNotifyUuid = notifyUuid.trim(),
+                                    authCharacteristicUuid = authCharUuid.trim(),
+                                    authHandshakeHex = authHandshakeHex.trim(),
                                     cmdPowerOnHex = powerOnHex.trim(),
                                     cmdPowerOffHex = powerOffHex.trim(),
                                     cmdLockHex = lockHex.trim(),

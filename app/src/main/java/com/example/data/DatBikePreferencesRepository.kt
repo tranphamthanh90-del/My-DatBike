@@ -261,6 +261,8 @@ class DatBikePreferencesRepository(
                 primaryServiceUuid = obj.optString("svc", def.primaryServiceUuid),
                 commandWriteUuid = obj.optString("wr", def.commandWriteUuid),
                 telemetryNotifyUuid = obj.optString("ntf", def.telemetryNotifyUuid),
+                authCharacteristicUuid = obj.optString("authChar", def.authCharacteristicUuid),
+                authHandshakeHex = obj.optString("authHex", def.authHandshakeHex),
                 cmdPowerOnHex = obj.optString("pwrOn", def.cmdPowerOnHex),
                 cmdPowerOffHex = obj.optString("pwrOff", def.cmdPowerOffHex),
                 cmdLockHex = obj.optString("lock", def.cmdLockHex),
@@ -291,6 +293,8 @@ class DatBikePreferencesRepository(
         put("svc", cfg.primaryServiceUuid)
         put("wr", cfg.commandWriteUuid)
         put("ntf", cfg.telemetryNotifyUuid)
+        put("authChar", cfg.authCharacteristicUuid)
+        put("authHex", cfg.authHandshakeHex)
         put("pwrOn", cfg.cmdPowerOnHex)
         put("pwrOff", cfg.cmdPowerOffHex)
         put("lock", cfg.cmdLockHex)

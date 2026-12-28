@@ -338,6 +338,12 @@ fun DatBikeApp(
                             onClearLogs = { viewModel.clearPacketLogs() },
                             onOpenNavigation = { viewModel.openNavigationSheet() },
                             onOpenAlerts = { viewModel.openAlertsSheet() },
+                            onBondConnectedBike = {
+                                uiState.connectedAddress?.let { addr ->
+                                    viewModel.requestBondDevice(addr)
+                                }
+                            },
+                            onSendAuthHandshake = { viewModel.sendAuthHandshakeNow() },
                         )
 
                         MainTab.SETTINGS -> SettingsScreen(
@@ -358,7 +364,12 @@ fun DatBikeApp(
             onToggleScan = { viewModel.toggleScan() },
             onToggleShowAll = { viewModel.toggleShowAllBleDevices(it) },
             onConnectDevice = { address, name -> viewModel.connectToDevice(address, name) },
+            onBondDevice = { address -> viewModel.requestBondDevice(address) },
             onForgetBike = { address -> viewModel.forgetBike(address) },
+            onOpenBleProtocolConfig = {
+                viewModel.closeScannerSheet()
+                viewModel.openBleProtocolConfigSheet()
+            },
             onRequestPermissions = requestBlePermissions,
             onEnableBluetooth = requestEnableBluetooth,
         )

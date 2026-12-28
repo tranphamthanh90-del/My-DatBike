@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.ElectricMeter
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Highlight
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Navigation
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.UTurnLeft
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -70,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.BikeCommand
+import com.example.model.BleBondState
 import com.example.model.BlePacketLog
 import com.example.model.GattServiceInfo
 import com.example.model.PacketDirection
@@ -101,6 +105,8 @@ fun MyBikeScreen(
     onClearLogs: () -> Unit,
     onOpenNavigation: () -> Unit,
     onOpenAlerts: () -> Unit,
+    onBondConnectedBike: () -> Unit,
+    onSendAuthHandshake: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -124,47 +130,126 @@ fun MyBikeScreen(
             border = BorderStroke(1.dp, CardBorder),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
+            Column(
                 modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = uiState.headerBikeTitle,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    val modelLabel = uiState.activeBikeProfile?.modelName ?: "Dat Bike Quantum"
-                    val addrLabel = uiState.connectedAddress ?: uiState.activeBikeProfile?.address ?: "Chưa ghép nối"
-                    Text(
-                        text = "$modelLabel · $addrLabel",
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
-                        color = TextSecondary,
-                    )
-                    if (telemetry.firmwareVersion != null) {
-                        Spacer(modifier = Modifier.height(2.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Firmware: ${telemetry.firmwareVersion}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ElectricCyan,
+                            text = uiState.headerBikeTitle,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val modelLabel = uiState.activeBikeProfile?.modelName ?: "Dat Bike Quantum"
+                        val addrLabel = uiState.connectedAddress ?: uiState.activeBikeProfile?.address ?: "Chưa ghép nối"
+                        Text(
+                            text = "$modelLabel · $addrLabel",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
+                            color = TextSecondary,
+                        )
+                        if (telemetry.firmwareVersion != null) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Firmware: ${telemetry.firmwareVersion}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ElectricCyan,
+                            )
+                        }
+                    }
+                    if (!uiState.isConnected) {
+                        Button(
+                            onClick = onOpenScanner,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ElectricCyan,
+                                contentColor = OnElectricCyan,
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("my_bike_connect_btn"),
+                        ) {
+                            Text(stringResource(R.string.scanner_connect_btn))
+                        }
+                    } else {
+                        val (bondLabel, bondColor) = when (uiState.bondState) {
+                            BleBondState.BONDED -> "Đã ghép đôi" to EmeraldSignal
+                            BleBondState.BONDING -> "Đang ghép..." to AmberSignal
+                            BleBondState.NONE -> "Chưa Bond" to TextSecondary
+                        }
+                        Box(
+                            modifier = Modifier
+                                .background(bondColor.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = bondColor,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = bondLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = bondColor,
+                                )
+                            }
+                        }
                     }
                 }
-                if (!uiState.isConnected) {
-                    Button(
-                        onClick = onOpenScanner,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ElectricCyan,
-                            contentColor = OnElectricCyan,
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("my_bike_connect_btn"),
+
+                if (uiState.isConnected) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(stringResource(R.string.scanner_connect_btn))
+                        if (uiState.bondState != BleBondState.BONDED) {
+                            OutlinedButton(
+                                onClick = onBondConnectedBike,
+                                border = BorderStroke(1.dp, EmeraldSignal.copy(alpha = 0.7f)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("my_bike_bond_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Link,
+                                    contentDescription = null,
+                                    tint = EmeraldSignal,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Ghép đôi (Bond)", color = EmeraldSignal)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onSendAuthHandshake,
+                            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.7f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("my_bike_send_auth_btn"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Key,
+                                contentDescription = null,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Gửi Auth Hex", color = ElectricCyan)
+                        }
                     }
                 }
             }

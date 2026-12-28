@@ -11,6 +11,7 @@ import com.example.model.AppSettings
 import com.example.model.BikeAlertItem
 import com.example.model.BikeAlertType
 import com.example.model.BikeCommand
+import com.example.model.BleBondState
 import com.example.model.BleConnectionState
 import com.example.model.BlePacketLog
 import com.example.model.BleProtocolConfig
@@ -51,9 +52,11 @@ data class DatBikeUiState(
     val hasBlePermissions: Boolean = false,
     val hasNotificationPermission: Boolean = true,
     val connectionState: BleConnectionState = BleConnectionState.DISCONNECTED,
+    val bondState: BleBondState = BleBondState.NONE,
     val connectedAddress: String? = null,
     val connectedName: String? = null,
     val rssi: Int? = null,
+    val bondedDevices: List<ScannedBleDevice> = emptyList(),
     val scannedDevices: List<ScannedBleDevice> = emptyList(),
     val showAllBleDevices: Boolean = false,
     val discoveredServices: List<GattServiceInfo> = emptyList(),
@@ -195,6 +198,16 @@ class DatBikeViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         viewModelScope.launch {
+            bleManager.bondState.collect { bond ->
+                _uiState.update { it.copy(bondState = bond) }
+            }
+        }
+        viewModelScope.launch {
+            bleManager.bondedDevices.collect { bonded ->
+                _uiState.update { it.copy(bondedDevices = bonded) }
+            }
+        }
+        viewModelScope.launch {
             bleManager.scannedDevices.collect { devices ->
                 _uiState.update { it.copy(scannedDevices = devices) }
             }
@@ -313,6 +326,7 @@ class DatBikeViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshBluetoothAndPermissions() {
         bleManager.refreshAdapterState()
+        bleManager.refreshBondedDevices()
         _uiState.update {
             it.copy(
                 hasBlePermissions = bleManager.hasBlePermissions(),
@@ -631,6 +645,38 @@ class DatBikeViewModel(application: Application) : AndroidViewModel(application)
     fun connectToDevice(address: String, displayName: String?) {
         _uiState.update { it.copy(showScannerSheet = false) }
         bleManager.connect(address, displayName)
+    }
+
+    fun requestBondDevice(address: String) {
+        val ok = bleManager.requestBond(address)
+        if (ok) {
+            showToast("Đã gửi yêu cầu ghép đôi Android tới $address")
+        }
+    }
+
+    fun sendAuthHandshakeNow() {
+        val state = _uiState.value
+        if (!state.isConnected) {
+            showToast("Vui lòng kết nối Bluetooth với xe trước")
+            return
+        }
+        val proto = state.settings.protocolConfig
+        val authHex = proto.authHandshakeHex.trim()
+        if (authHex.isEmpty()) {
+            showToast("Chưa cấu hình Hex xác thực. Mở Cài đặt > Nâng cao > Cấu hình BLE GATT để nhập.")
+            openBleProtocolConfigSheet()
+            return
+        }
+        val targetChar = proto.authCharacteristicUuid.trim().ifEmpty { proto.commandWriteUuid }
+        val sent = bleManager.sendCommandHex(
+            "Gói xác thực (Auth Handshake)",
+            authHex,
+            proto.primaryServiceUuid,
+            targetChar,
+        )
+        if (sent) {
+            showToast("Đã gửi gói xác thực Auth Handshake")
+        }
     }
 
     fun disconnectBike() {

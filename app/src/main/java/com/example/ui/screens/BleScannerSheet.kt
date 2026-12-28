@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,11 +19,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BluetoothConnected
 import androidx.compose.material.icons.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.TwoWheeler
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +42,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -49,10 +57,12 @@ import com.example.model.BleConnectionState
 import com.example.model.SavedBikeProfile
 import com.example.model.ScannedBleDevice
 import com.example.ui.components.RssiSignalBars
+import com.example.ui.theme.AmberSignal
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.DeepTealContainer
 import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.EmeraldSignal
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.OnElectricCyan
 import com.example.ui.theme.SurfaceCard
@@ -69,7 +79,9 @@ fun BleScannerSheet(
     onToggleScan: () -> Unit,
     onToggleShowAll: (Boolean) -> Unit,
     onConnectDevice: (address: String, name: String?) -> Unit,
+    onBondDevice: (address: String) -> Unit,
     onForgetBike: (address: String) -> Unit,
+    onOpenBleProtocolConfig: () -> Unit,
     onRequestPermissions: () -> Unit,
     onEnableBluetooth: () -> Unit,
 ) {
@@ -214,9 +226,13 @@ fun BleScannerSheet(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp),
+                    .heightIn(max = 440.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                item {
+                    PairingDiagnosticsCard(onOpenProtocolConfig = onOpenBleProtocolConfig)
+                }
+
                 if (uiState.savedBikes.isNotEmpty()) {
                     item {
                         Text(
@@ -233,6 +249,25 @@ fun BleScannerSheet(
                                 uiState.connectedAddress.equals(saved.address, ignoreCase = true),
                             onConnect = { onConnectDevice(saved.address, saved.displayName) },
                             onForget = { onForgetBike(saved.address) },
+                        )
+                    }
+                }
+
+                if (uiState.bondedDevices.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "Thiết bị đã ghép đôi trên Android (Bonded)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = EmeraldSignal,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    items(uiState.bondedDevices, key = { "bonded_${it.address}" }) { bonded ->
+                        BondedBleDeviceRow(
+                            device = bonded,
+                            isConnected = uiState.isConnected &&
+                                uiState.connectedAddress.equals(bonded.address, ignoreCase = true),
+                            onConnect = { onConnectDevice(bonded.address, bonded.name) },
                         )
                     }
                 }
@@ -278,9 +313,125 @@ fun BleScannerSheet(
                         ScannedBleDeviceRow(
                             device = device,
                             onConnect = { onConnectDevice(device.address, device.name) },
+                            onBond = { onBondDevice(device.address) },
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PairingDiagnosticsCard(
+    onOpenProtocolConfig: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = SurfaceCardElevated,
+        border = BorderStroke(1.dp, AmberSignal.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                    tint = AmberSignal,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "Lưu ý ghép đôi & xác thực xe Dat Bike",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = AmberSignal,
+                )
+            }
+            Text(
+                text = "• Tắt/ngắt kết nối app Dat Bike chính hãng hoặc DuBike trước (xe chỉ nhận 1 kết nối BLE cùng lúc).\n• Nếu xe yêu cầu mã hoá, bấm biểu tượng ghép đôi (Bond) hoặc chọn xe trong danh sách Bonded bên dưới.\n• Nếu firmware yêu cầu gói tin xác thực riêng, nhập Auth UUID & Hex trong Cấu hình BLE GATT.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+            )
+            TextButton(
+                onClick = onOpenProtocolConfig,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("scanner_open_protocol_config_btn"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = null,
+                    tint = ElectricCyan,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Cấu hình Auth UUID & Hex xác thực",
+                    color = ElectricCyan,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BondedBleDeviceRow(
+    device: ScannedBleDevice,
+    isConnected: Boolean,
+    onConnect: () -> Unit,
+) {
+    Surface(
+        onClick = onConnect,
+        shape = RoundedCornerShape(16.dp),
+        color = SurfaceCardElevated,
+        border = BorderStroke(
+            1.dp,
+            if (isConnected) ElectricCyan else EmeraldSignal.copy(alpha = 0.45f),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("bonded_ble_${device.address}"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = if (device.isDatBikeCandidate) Icons.Rounded.TwoWheeler else Icons.Rounded.BluetoothConnected,
+                contentDescription = null,
+                tint = EmeraldSignal,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = device.name ?: stringResource(R.string.scanner_unnamed_device),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = device.address,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
+                    color = TextSecondary,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .background(EmeraldSignal.copy(alpha = 0.16f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = if (isConnected) "Đang kết nối" else "Đã ghép đôi",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = EmeraldSignal,
+                )
             }
         }
     }
@@ -347,6 +498,7 @@ private fun SavedBikeRow(
 private fun ScannedBleDeviceRow(
     device: ScannedBleDevice,
     onConnect: () -> Unit,
+    onBond: () -> Unit,
 ) {
     Surface(
         onClick = onConnect,
@@ -361,7 +513,7 @@ private fun ScannedBleDeviceRow(
             .testTag("scanned_ble_${device.address}"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -372,18 +524,45 @@ private fun ScannedBleDeviceRow(
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = device.name ?: stringResource(R.string.scanner_unnamed_device),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = device.name ?: stringResource(R.string.scanner_unnamed_device),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (device.isBonded) {
+                        Icon(
+                            imageVector = Icons.Rounded.VerifiedUser,
+                            contentDescription = "Đã ghép đôi",
+                            tint = EmeraldSignal,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
                 Text(
                     text = device.address,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
                     color = TextSecondary,
                 )
+            }
+            if (!device.isBonded) {
+                IconButton(
+                    onClick = onBond,
+                    modifier = Modifier.testTag("bond_ble_${device.address}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Link,
+                        contentDescription = "Ghép đôi Bluetooth (Bond)",
+                        tint = ElectricCyan,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             Column(horizontalAlignment = Alignment.End) {
                 RssiSignalBars(

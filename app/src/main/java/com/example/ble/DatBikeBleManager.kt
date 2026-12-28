@@ -20,6 +20,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.example.model.BleBondState
 import com.example.model.BleConnectionState
 import com.example.model.BlePacketLog
 import com.example.model.BleProtocolConfig
@@ -63,6 +64,7 @@ class DatBikeBleManager(
     private var activeGatt: BluetoothGatt? = null
     private var scanTimeoutJob: Job? = null
     private var rssiPollJob: Job? = null
+    private var connectRetryCount = 0
     private var receiverRegistered = false
 
     private var protocolConfig: BleProtocolConfig = BleProtocolConfig()
@@ -75,6 +77,12 @@ class DatBikeBleManager(
 
     private val _connectionState = MutableStateFlow(BleConnectionState.DISCONNECTED)
     val connectionState: StateFlow<BleConnectionState> = _connectionState.asStateFlow()
+
+    private val _bondState = MutableStateFlow(BleBondState.NONE)
+    val bondState: StateFlow<BleBondState> = _bondState.asStateFlow()
+
+    private val _bondedDevices = MutableStateFlow<List<ScannedBleDevice>>(emptyList())
+    val bondedDevices: StateFlow<List<ScannedBleDevice>> = _bondedDevices.asStateFlow()
 
     private val _connectedDeviceAddress = MutableStateFlow<String?>(null)
     val connectedDeviceAddress: StateFlow<String?> = _connectedDeviceAddress.asStateFlow()
@@ -104,13 +112,49 @@ class DatBikeBleManager(
     var onDisconnectedCallback: ((String?) -> Unit)? = null
 
     private val bluetoothStateReceiver = object : BroadcastReceiver() {
+        @SuppressLint("MissingPermission")
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
-                val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
-                val enabled = state == BluetoothAdapter.STATE_ON
-                _isBluetoothEnabled.value = enabled
-                if (!enabled) {
-                    handleConnectionClosed("Bluetooth đã tắt")
+            when (intent?.action) {
+                BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                    val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                    val enabled = state == BluetoothAdapter.STATE_ON
+                    _isBluetoothEnabled.value = enabled
+                    if (enabled) {
+                        refreshBondedDevices()
+                    } else {
+                        handleConnectionClosed("Bluetooth đã tắt")
+                    }
+                }
+                BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                    val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                    }
+                    val newBond = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
+                    refreshBondedDevices()
+                    if (device != null && device.address.equals(_connectedDeviceAddress.value, ignoreCase = true)) {
+                        _bondState.value = mapBondState(newBond)
+                        when (newBond) {
+                            BluetoothDevice.BOND_BONDING -> {
+                                appendLog(PacketDirection.SYS, "Đang ghép đôi (Bonding) với ${device.address}...")
+                            }
+                            BluetoothDevice.BOND_BONDED -> {
+                                appendLog(PacketDirection.SYS, "Ghép đôi Bluetooth (Bonded) thành công!")
+                                _statusMessage.value = "Ghép đôi Bluetooth thành công · Đang làm mới dịch vụ GATT"
+                                if (hasBlePermissions()) {
+                                    try {
+                                        activeGatt?.discoverServices()
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                            }
+                            BluetoothDevice.BOND_NONE -> {
+                                appendLog(PacketDirection.SYS, "Chưa ghép đôi hoặc ghép đôi bị huỷ.")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -118,11 +162,15 @@ class DatBikeBleManager(
 
     init {
         registerBluetoothReceiver()
+        refreshBondedDevices()
     }
 
     private fun registerBluetoothReceiver() {
         if (!receiverRegistered) {
-            val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+            val filter = IntentFilter().apply {
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            }
             ContextCompat.registerReceiver(
                 context,
                 bluetoothStateReceiver,
@@ -130,6 +178,63 @@ class DatBikeBleManager(
                 ContextCompat.RECEIVER_NOT_EXPORTED,
             )
             receiverRegistered = true
+        }
+    }
+
+    private fun mapBondState(raw: Int): BleBondState = when (raw) {
+        BluetoothDevice.BOND_BONDED -> BleBondState.BONDED
+        BluetoothDevice.BOND_BONDING -> BleBondState.BONDING
+        else -> BleBondState.NONE
+    }
+
+    @SuppressLint("MissingPermission")
+    fun refreshBondedDevices() {
+        if (!hasBlePermissions()) return
+        val adapter = bluetoothAdapter ?: return
+        if (!adapter.isEnabled) {
+            _bondedDevices.value = emptyList()
+            return
+        }
+        try {
+            val bonded = adapter.bondedDevices.orEmpty().map { dev ->
+                val name = dev.name?.takeIf { it.isNotBlank() }
+                ScannedBleDevice(
+                    address = dev.address,
+                    name = name,
+                    rssi = -55,
+                    isDatBikeCandidate = isLikelyDatBike(name, emptyList()),
+                    isBonded = true,
+                )
+            }.sortedWith(
+                compareByDescending<ScannedBleDevice> { it.isDatBikeCandidate }
+                    .thenBy { it.name ?: it.address },
+            )
+            _bondedDevices.value = bonded
+        } catch (_: SecurityException) {
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun requestBond(address: String): Boolean {
+        if (!hasBlePermissions()) {
+            _statusMessage.value = "Cần cấp quyền Bluetooth để ghép đôi."
+            return false
+        }
+        val adapter = bluetoothAdapter ?: return false
+        return try {
+            val device = adapter.getRemoteDevice(address)
+            if (device.bondState == BluetoothDevice.BOND_BONDED) {
+                _bondState.value = BleBondState.BONDED
+                _statusMessage.value = "Thiết bị này đã được ghép đôi trên Android."
+                true
+            } else {
+                _bondState.value = BleBondState.BONDING
+                appendLog(PacketDirection.SYS, "Yêu cầu ghép đôi hệ thống (createBond) tới $address")
+                device.createBond()
+            }
+        } catch (e: Exception) {
+            appendLog(PacketDirection.SYS, "Lỗi yêu cầu ghép đôi: ${e.localizedMessage}")
+            false
         }
     }
 
@@ -178,11 +283,17 @@ class DatBikeBleManager(
             }
             val uuids = result.scanRecord?.serviceUuids?.map { it.uuid.toString().lowercase() }.orEmpty()
             val candidate = isLikelyDatBike(name, uuids)
+            val bonded = try {
+                device.bondState == BluetoothDevice.BOND_BONDED
+            } catch (_: SecurityException) {
+                false
+            }
             val entry = ScannedBleDevice(
                 address = address,
                 name = name?.takeIf { it.isNotBlank() },
                 rssi = result.rssi,
                 isDatBikeCandidate = candidate,
+                isBonded = bonded,
                 serviceUuids = uuids,
                 lastSeenMs = System.currentTimeMillis(),
             )
@@ -273,7 +384,7 @@ class DatBikeBleManager(
     }
 
     @SuppressLint("MissingPermission")
-    fun connect(address: String, preferredName: String? = null) {
+    fun connect(address: String, preferredName: String? = null, isRetry: Boolean = false) {
         refreshAdapterState()
         if (!hasBlePermissions()) {
             _statusMessage.value = "Cần cấp quyền kết nối Bluetooth."
@@ -284,27 +395,38 @@ class DatBikeBleManager(
             _statusMessage.value = "Vui lòng bật Bluetooth trước khi kết nối."
             return
         }
+        if (!isRetry) {
+            connectRetryCount = 0
+        }
         stopScan()
         disconnectInternal(silent = true)
 
-        try {
-            val device = adapter.getRemoteDevice(address)
-            _connectedDeviceAddress.value = address
-            _connectedDeviceName.value = preferredName ?: device.name ?: address
-            _connectionState.value = BleConnectionState.CONNECTING
-            appendLog(PacketDirection.SYS, "Đang kết nối GATT tới $address...")
-            activeGatt = device.connectGatt(
-                context,
-                false,
-                gattCallback,
-                BluetoothDevice.TRANSPORT_LE,
-            )
-        } catch (e: IllegalArgumentException) {
-            _statusMessage.value = "Địa chỉ MAC Bluetooth không hợp lệ."
-            _connectionState.value = BleConnectionState.DISCONNECTED
-        } catch (e: SecurityException) {
-            _statusMessage.value = "Thiếu quyền BLUETOOTH_CONNECT."
-            _connectionState.value = BleConnectionState.DISCONNECTED
+        scope.launch {
+            // Brief settle delay after stopping BLE scan avoids Android GATT error 133
+            delay(350L)
+            try {
+                val device = adapter.getRemoteDevice(address)
+                _connectedDeviceAddress.value = address
+                _connectedDeviceName.value = preferredName ?: device.name ?: address
+                _bondState.value = mapBondState(device.bondState)
+                _connectionState.value = BleConnectionState.CONNECTING
+                appendLog(
+                    PacketDirection.SYS,
+                    "Kết nối GATT tới $address (bond=${_bondState.value.name}${if (isRetry) ", thử lại" else ""})...",
+                )
+                activeGatt = device.connectGatt(
+                    context,
+                    false,
+                    gattCallback,
+                    BluetoothDevice.TRANSPORT_LE,
+                )
+            } catch (e: IllegalArgumentException) {
+                _statusMessage.value = "Địa chỉ MAC Bluetooth không hợp lệ."
+                _connectionState.value = BleConnectionState.DISCONNECTED
+            } catch (e: SecurityException) {
+                _statusMessage.value = "Thiếu quyền BLUETOOTH_CONNECT."
+                _connectionState.value = BleConnectionState.DISCONNECTED
+            }
         }
     }
 
@@ -345,6 +467,7 @@ class DatBikeBleManager(
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                connectRetryCount = 0
                 _connectionState.value = BleConnectionState.DISCOVERING
                 appendLog(PacketDirection.SYS, "Đã kết nối GATT · Đang khám phá dịch vụ...")
                 try {
@@ -353,8 +476,9 @@ class DatBikeBleManager(
                     gatt.discoverServices()
                 }
                 startRssiPolling(gatt)
-            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
                 val previousAddress = _connectedDeviceAddress.value
+                val previousName = _connectedDeviceName.value
                 try {
                     gatt.close()
                 } catch (_: Exception) {
@@ -362,7 +486,24 @@ class DatBikeBleManager(
                 if (activeGatt == gatt) {
                     activeGatt = null
                 }
-                handleConnectionClosed("Mất kết nối GATT (status=$status)")
+                // Automatic 1-time retry on transient Android GATT_ERROR (133)
+                if (status == 133 && connectRetryCount < 1 && previousAddress != null) {
+                    connectRetryCount++
+                    appendLog(PacketDirection.SYS, "Gặp lỗi GATT 133 · Tự động thử kết nối lại...")
+                    connect(previousAddress, previousName, isRetry = true)
+                    return
+                }
+                val reason = when (status) {
+                    133 -> "Lỗi GATT 133 (xe đang bận kết nối với app khác hoặc ngoài tầm)"
+                    8 -> "Hết thời gian kết nối (status=8)"
+                    19 -> "Xe đã chủ động ngắt phiên Bluetooth (status=19)"
+                    5, 15 -> "Xe yêu cầu xác thực/ghép đôi bảo mật (status=$status)"
+                    else -> "Ngắt kết nối GATT (status=$status)"
+                }
+                handleConnectionClosed(reason)
+                if (status != BluetoothGatt.GATT_SUCCESS) {
+                    _statusMessage.value = reason
+                }
                 onDisconnectedCallback?.invoke(previousAddress)
             }
         }
@@ -476,6 +617,14 @@ class DatBikeBleManager(
             status: Int,
         ) {
             val shortUuid = characteristic.uuid.toString().take(8)
+            if (status == BluetoothGatt.GATT_INSUFFICIENT_AUTHENTICATION ||
+                status == BluetoothGatt.GATT_INSUFFICIENT_ENCRYPTION
+            ) {
+                appendLog(PacketDirection.SYS, "Ghi $shortUuid cần xác thực bảo mật (status=$status) · Thử Bond...")
+                _connectedDeviceAddress.value?.let { requestBond(it) }
+                _statusMessage.value = "Xe yêu cầu ghép đôi xác thực bảo mật trước khi nhận lệnh."
+                return
+            }
             val resultText = if (status == BluetoothGatt.GATT_SUCCESS) "OK" else "Lỗi $status"
             appendLog(PacketDirection.SYS, "Ghi $shortUuid: $resultText")
         }
@@ -538,6 +687,19 @@ class DatBikeBleManager(
                         }
                 if (targetNotify != null) {
                     enableNotificationsInternal(gatt, targetNotify)
+                    delay(200)
+                }
+                // 4. Send user-configured Auth Handshake packet if specified
+                if (protocolConfig.authHandshakeHex.isNotBlank()) {
+                    val authCharUuid = protocolConfig.authCharacteristicUuid
+                        .takeIf { it.isNotBlank() }
+                        ?: protocolConfig.commandWriteUuid
+                    sendCommandHex(
+                        label = "Gửi gói xác thực (Auth)",
+                        hexString = protocolConfig.authHandshakeHex,
+                        overrideServiceUuid = protocolConfig.primaryServiceUuid,
+                        overrideCharUuid = authCharUuid,
+                    )
                 }
             }
         }
