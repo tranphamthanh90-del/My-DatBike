@@ -48,6 +48,7 @@ import com.example.model.MainTab
 import com.example.ui.components.BluetoothStatusBanner
 import com.example.ui.components.DatBikeBottomBar
 import com.example.ui.components.DatBikeTopBar
+import com.example.ui.screens.AdvancedDangerZoneScreen
 import com.example.ui.screens.AlertsCenterSheet
 import com.example.ui.screens.BleScannerSheet
 import com.example.ui.screens.EditQuickModesSheet
@@ -222,38 +223,42 @@ fun DatBikeApp(
             }
         },
         topBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ObsidianBackground),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
+            if (!uiState.showAdvancedScreen) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 640.dp),
+                        .background(ObsidianBackground),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    DatBikeTopBar(
-                        bikeTitle = uiState.headerBikeTitle,
-                        connectionState = uiState.connectionState,
-                        rssi = uiState.rssi,
-                        onBikeSelectorClick = { viewModel.openScannerSheet() },
-                        onRssiClick = { viewModel.openScannerSheet() },
-                    )
-                    BluetoothStatusBanner(
-                        hasPermissions = uiState.hasBlePermissions,
-                        isBluetoothEnabled = uiState.isBluetoothEnabled,
-                        onRequestPermission = requestBlePermissions,
-                        onEnableBluetooth = requestEnableBluetooth,
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 640.dp),
+                    ) {
+                        DatBikeTopBar(
+                            bikeTitle = uiState.headerBikeTitle,
+                            connectionState = uiState.connectionState,
+                            rssi = uiState.rssi,
+                            onBikeSelectorClick = { viewModel.openScannerSheet() },
+                            onRssiClick = { viewModel.openScannerSheet() },
+                        )
+                        BluetoothStatusBanner(
+                            hasPermissions = uiState.hasBlePermissions,
+                            isBluetoothEnabled = uiState.isBluetoothEnabled,
+                            onRequestPermission = requestBlePermissions,
+                            onEnableBluetooth = requestEnableBluetooth,
+                        )
+                    }
                 }
             }
         },
         bottomBar = {
-            DatBikeBottomBar(
-                selectedTab = uiState.selectedTab,
-                onSelectTab = { viewModel.selectTab(it) },
-            )
+            if (!uiState.showAdvancedScreen) {
+                DatBikeBottomBar(
+                    selectedTab = uiState.selectedTab,
+                    onSelectTab = { viewModel.selectTab(it) },
+                )
+            }
         },
     ) { innerPadding ->
         Box(
@@ -263,68 +268,84 @@ fun DatBikeApp(
                 .background(ObsidianBackground),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Crossfade(
-                targetState = uiState.selectedTab,
-                label = "main_tab_crossfade",
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 640.dp),
-            ) { tab ->
-                when (tab) {
-                    MainTab.HOME -> HomeScreen(
-                        uiState = uiState,
-                        onCommand = sendWithHaptic,
-                        onQuickActionClick = { action ->
-                            if (uiState.settings.hapticFeedbackEnabled) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            viewModel.handleQuickActionToggle(action)
-                        },
-                        onEditQuickModesClick = { viewModel.setEditQuickModesVisible(true) },
-                        onConnectOrDisconnectClick = {
-                            if (uiState.isConnected) {
-                                viewModel.disconnectBike()
-                            } else {
-                                viewModel.openScannerSheet()
-                            }
-                        },
-                        onToggleAutoUnlock = {
-                            if (uiState.settings.hapticFeedbackEnabled) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            viewModel.toggleAutoUnlockOnApproach()
-                        },
-                        onOpenMyBike = { viewModel.selectTab(MainTab.MY_BIKE) },
-                        onOpenScanner = { viewModel.openScannerSheet() },
-                        onOpenNavigation = { viewModel.openNavigationSheet() },
-                        onAdvanceNavigation = { viewModel.advanceNavigationStep() },
-                        onStopNavigation = { viewModel.stopNavigation() },
-                        onOpenAlerts = { viewModel.openAlertsSheet() },
-                        onDismissAlert = { viewModel.dismissAlert(it) },
-                    )
+            if (uiState.showAdvancedScreen) {
+                AdvancedDangerZoneScreen(
+                    uiState = uiState,
+                    onBack = { viewModel.closeAdvancedScreen() },
+                    onToggleWarrantySafeMode = { viewModel.setWarrantySafeMode(it) },
+                    onToggleSpeedLimitMode = { viewModel.toggleSpeedLimitMode(it) },
+                    onToggleEceMode = { viewModel.toggleEceMode(it) },
+                    onRebootBike = { viewModel.executeRebootBike() },
+                    onShutdownBms = { viewModel.executeShutdownBms() },
+                    onToggleKeepOtaCheck = { viewModel.setKeepOtaCheck(it) },
+                    onCheckFirmwareReadOnly = { viewModel.checkFirmwareReadOnly() },
+                    onOpenBleProtocolConfig = { viewModel.openBleProtocolConfigSheet() },
+                    modifier = Modifier.widthIn(max = 640.dp),
+                )
+            } else {
+                Crossfade(
+                    targetState = uiState.selectedTab,
+                    label = "main_tab_crossfade",
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 640.dp),
+                ) { tab ->
+                    when (tab) {
+                        MainTab.HOME -> HomeScreen(
+                            uiState = uiState,
+                            onCommand = sendWithHaptic,
+                            onQuickActionClick = { action ->
+                                if (uiState.settings.hapticFeedbackEnabled) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                viewModel.handleQuickActionToggle(action)
+                            },
+                            onEditQuickModesClick = { viewModel.setEditQuickModesVisible(true) },
+                            onConnectOrDisconnectClick = {
+                                if (uiState.isConnected) {
+                                    viewModel.disconnectBike()
+                                } else {
+                                    viewModel.openScannerSheet()
+                                }
+                            },
+                            onToggleAutoUnlock = {
+                                if (uiState.settings.hapticFeedbackEnabled) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                viewModel.toggleAutoUnlockOnApproach()
+                            },
+                            onOpenMyBike = { viewModel.selectTab(MainTab.MY_BIKE) },
+                            onOpenScanner = { viewModel.openScannerSheet() },
+                            onOpenNavigation = { viewModel.openNavigationSheet() },
+                            onAdvanceNavigation = { viewModel.advanceNavigationStep() },
+                            onStopNavigation = { viewModel.stopNavigation() },
+                            onOpenAlerts = { viewModel.openAlertsSheet() },
+                            onDismissAlert = { viewModel.dismissAlert(it) },
+                        )
 
-                    MainTab.MY_BIKE -> MyBikeScreen(
-                        uiState = uiState,
-                        onCommand = sendWithHaptic,
-                        onOpenScanner = { viewModel.openScannerSheet() },
-                        onReadCharacteristic = { svc, ch -> viewModel.readCharacteristic(svc, ch) },
-                        onToggleNotify = { svc, ch, en -> viewModel.toggleNotifications(svc, ch, en) },
-                        onSendCustomHex = { hex, svc, ch ->
-                            if (uiState.settings.hapticFeedbackEnabled) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            }
-                            viewModel.sendCustomHexCommand(hex, svc, ch)
-                        },
-                        onClearLogs = { viewModel.clearPacketLogs() },
-                        onOpenNavigation = { viewModel.openNavigationSheet() },
-                        onOpenAlerts = { viewModel.openAlertsSheet() },
-                    )
+                        MainTab.MY_BIKE -> MyBikeScreen(
+                            uiState = uiState,
+                            onCommand = sendWithHaptic,
+                            onOpenScanner = { viewModel.openScannerSheet() },
+                            onReadCharacteristic = { svc, ch -> viewModel.readCharacteristic(svc, ch) },
+                            onToggleNotify = { svc, ch, en -> viewModel.toggleNotifications(svc, ch, en) },
+                            onSendCustomHex = { hex, svc, ch ->
+                                if (uiState.settings.hapticFeedbackEnabled) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                                viewModel.sendCustomHexCommand(hex, svc, ch)
+                            },
+                            onClearLogs = { viewModel.clearPacketLogs() },
+                            onOpenNavigation = { viewModel.openNavigationSheet() },
+                            onOpenAlerts = { viewModel.openAlertsSheet() },
+                        )
 
-                    MainTab.SETTINGS -> SettingsScreen(
-                        uiState = uiState,
-                        onOpenSheet = { viewModel.openSettingsSheet(it) },
-                        onSearchChange = { viewModel.updateSettingsSearch(it) },
-                    )
+                        MainTab.SETTINGS -> SettingsScreen(
+                            uiState = uiState,
+                            onOpenSheet = { viewModel.openSettingsSheet(it) },
+                            onSearchChange = { viewModel.updateSettingsSearch(it) },
+                        )
+                    }
                 }
             }
         }

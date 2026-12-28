@@ -37,6 +37,12 @@ enum class BikeCommand(val labelVi: String) {
     TOGGLE_RIGHT_TURN("Xi-nhan phải"),
     TOGGLE_HEADLIGHT("Đèn pha"),
     TOGGLE_REVERSE("Chế độ lùi xe"),
+    SPEED_LIMIT_ON("Bật chế độ giới hạn tốc độ"),
+    SPEED_LIMIT_OFF("Tắt chế độ giới hạn tốc độ"),
+    ECE_MODE_ON("Bật chế độ ECE"),
+    ECE_MODE_OFF("Tắt chế độ ECE"),
+    REBOOT_BIKE("Khởi động lại xe"),
+    SHUTDOWN_BMS("Tắt BMS"),
 }
 
 data class ScannedBleDevice(
@@ -179,6 +185,14 @@ data class BikeAlertItem(
     val unread: Boolean = true,
 )
 
+enum class DangerZoneAction {
+    SPEED_LIMIT_MODE,
+    ECE_MODE,
+    REBOOT_BIKE,
+    SHUTDOWN_BMS,
+    VEHICLE_FIRMWARE,
+}
+
 data class BleProtocolConfig(
     val primaryServiceUuid: String = "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
     val commandWriteUuid: String = "6e400002-b5a3-f393-e0a9-e50e24dcca9e",
@@ -195,6 +209,12 @@ data class BleProtocolConfig(
     val cmdRightTurnHex: String = "A5 01 06 02",
     val cmdHeadlightHex: String = "A5 01 07 01",
     val cmdReverseHex: String = "A5 01 08 01",
+    val cmdSpeedLimitOnHex: String = "A5 09 01 01",
+    val cmdSpeedLimitOffHex: String = "A5 09 01 00",
+    val cmdEceOnHex: String = "A5 09 02 01",
+    val cmdEceOffHex: String = "A5 09 02 00",
+    val cmdRebootBikeHex: String = "A5 09 03 55",
+    val cmdShutdownBmsHex: String = "A5 09 04 AA",
     val navSyncHeaderHex: String = "A5 02",
     val alertSyncHeaderHex: String = "A5 03",
 ) {
@@ -211,6 +231,12 @@ data class BleProtocolConfig(
         BikeCommand.TOGGLE_RIGHT_TURN -> cmdRightTurnHex
         BikeCommand.TOGGLE_HEADLIGHT -> cmdHeadlightHex
         BikeCommand.TOGGLE_REVERSE -> cmdReverseHex
+        BikeCommand.SPEED_LIMIT_ON -> cmdSpeedLimitOnHex
+        BikeCommand.SPEED_LIMIT_OFF -> cmdSpeedLimitOffHex
+        BikeCommand.ECE_MODE_ON -> cmdEceOnHex
+        BikeCommand.ECE_MODE_OFF -> cmdEceOffHex
+        BikeCommand.REBOOT_BIKE -> cmdRebootBikeHex
+        BikeCommand.SHUTDOWN_BMS -> cmdShutdownBmsHex
     }
 }
 
@@ -240,6 +266,10 @@ data class AppSettings(
     val keepScreenOn: Boolean = false,
     val pinProtectionEnabled: Boolean = false,
     val pinCode: String = "",
+    val warrantySafeMode: Boolean = true,
+    val speedLimitModeEnabled: Boolean = false,
+    val eceModeEnabled: Boolean = false,
+    val keepOtaCheckEnabled: Boolean = true,
     val visibleQuickActions: List<QuickActionType> = listOf(
         QuickActionType.SMART_KEY,
         QuickActionType.AUTO_OFF,

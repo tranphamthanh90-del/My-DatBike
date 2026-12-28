@@ -51,6 +51,10 @@ class DatBikePreferencesRepository(
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val PIN_ENABLED = booleanPreferencesKey("pin_enabled")
         val PIN_CODE = stringPreferencesKey("pin_code")
+        val WARRANTY_SAFE_MODE = booleanPreferencesKey("warranty_safe_mode")
+        val SPEED_LIMIT_MODE = booleanPreferencesKey("speed_limit_mode")
+        val ECE_MODE = booleanPreferencesKey("ece_mode")
+        val KEEP_OTA_CHECK = booleanPreferencesKey("keep_ota_check")
         val QUICK_ACTIONS_CSV = stringPreferencesKey("quick_actions_csv")
 
         val PROTOCOL_JSON = stringPreferencesKey("protocol_json")
@@ -93,6 +97,10 @@ class DatBikePreferencesRepository(
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: default.keepScreenOn,
             pinProtectionEnabled = prefs[Keys.PIN_ENABLED] ?: default.pinProtectionEnabled,
             pinCode = prefs[Keys.PIN_CODE] ?: default.pinCode,
+            warrantySafeMode = prefs[Keys.WARRANTY_SAFE_MODE] ?: default.warrantySafeMode,
+            speedLimitModeEnabled = prefs[Keys.SPEED_LIMIT_MODE] ?: default.speedLimitModeEnabled,
+            eceModeEnabled = prefs[Keys.ECE_MODE] ?: default.eceModeEnabled,
+            keepOtaCheckEnabled = prefs[Keys.KEEP_OTA_CHECK] ?: default.keepOtaCheckEnabled,
             visibleQuickActions = quickActions,
             protocolConfig = parseProtocolJson(prefs[Keys.PROTOCOL_JSON]),
         )
@@ -139,6 +147,10 @@ class DatBikePreferencesRepository(
             prefs[Keys.KEEP_SCREEN_ON] = updated.keepScreenOn
             prefs[Keys.PIN_ENABLED] = updated.pinProtectionEnabled
             prefs[Keys.PIN_CODE] = updated.pinCode
+            prefs[Keys.WARRANTY_SAFE_MODE] = updated.warrantySafeMode
+            prefs[Keys.SPEED_LIMIT_MODE] = updated.speedLimitModeEnabled
+            prefs[Keys.ECE_MODE] = updated.eceModeEnabled
+            prefs[Keys.KEEP_OTA_CHECK] = updated.keepOtaCheckEnabled
             prefs[Keys.QUICK_ACTIONS_CSV] = updated.visibleQuickActions.joinToString(",") { it.id }
             prefs[Keys.PROTOCOL_JSON] = encodeProtocolJson(updated.protocolConfig)
         }
@@ -231,6 +243,10 @@ class DatBikePreferencesRepository(
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: default.keepScreenOn,
             pinProtectionEnabled = prefs[Keys.PIN_ENABLED] ?: default.pinProtectionEnabled,
             pinCode = prefs[Keys.PIN_CODE] ?: default.pinCode,
+            warrantySafeMode = prefs[Keys.WARRANTY_SAFE_MODE] ?: default.warrantySafeMode,
+            speedLimitModeEnabled = prefs[Keys.SPEED_LIMIT_MODE] ?: default.speedLimitModeEnabled,
+            eceModeEnabled = prefs[Keys.ECE_MODE] ?: default.eceModeEnabled,
+            keepOtaCheckEnabled = prefs[Keys.KEEP_OTA_CHECK] ?: default.keepOtaCheckEnabled,
             visibleQuickActions = quickActions,
             protocolConfig = parseProtocolJson(prefs[Keys.PROTOCOL_JSON]),
         )
@@ -257,6 +273,12 @@ class DatBikePreferencesRepository(
                 cmdRightTurnHex = obj.optString("right", def.cmdRightTurnHex),
                 cmdHeadlightHex = obj.optString("light", def.cmdHeadlightHex),
                 cmdReverseHex = obj.optString("rev", def.cmdReverseHex),
+                cmdSpeedLimitOnHex = obj.optString("spdLimOn", def.cmdSpeedLimitOnHex),
+                cmdSpeedLimitOffHex = obj.optString("spdLimOff", def.cmdSpeedLimitOffHex),
+                cmdEceOnHex = obj.optString("eceOn", def.cmdEceOnHex),
+                cmdEceOffHex = obj.optString("eceOff", def.cmdEceOffHex),
+                cmdRebootBikeHex = obj.optString("reboot", def.cmdRebootBikeHex),
+                cmdShutdownBmsHex = obj.optString("bmsOff", def.cmdShutdownBmsHex),
                 navSyncHeaderHex = obj.optString("navHdr", def.navSyncHeaderHex),
                 alertSyncHeaderHex = obj.optString("alertHdr", def.alertSyncHeaderHex),
             )
@@ -281,6 +303,12 @@ class DatBikePreferencesRepository(
         put("right", cfg.cmdRightTurnHex)
         put("light", cfg.cmdHeadlightHex)
         put("rev", cfg.cmdReverseHex)
+        put("spdLimOn", cfg.cmdSpeedLimitOnHex)
+        put("spdLimOff", cfg.cmdSpeedLimitOffHex)
+        put("eceOn", cfg.cmdEceOnHex)
+        put("eceOff", cfg.cmdEceOffHex)
+        put("reboot", cfg.cmdRebootBikeHex)
+        put("bmsOff", cfg.cmdShutdownBmsHex)
         put("navHdr", cfg.navSyncHeaderHex)
         put("alertHdr", cfg.alertSyncHeaderHex)
     }.toString()

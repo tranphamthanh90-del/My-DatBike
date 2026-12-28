@@ -524,6 +524,12 @@ fun SettingsDetailSheet(
                     var lockHex by remember { mutableStateOf(proto.cmdLockHex) }
                     var unlockHex by remember { mutableStateOf(proto.cmdUnlockHex) }
                     var findHex by remember { mutableStateOf(proto.cmdFindBikeHex) }
+                    var speedLimitOnHex by remember { mutableStateOf(proto.cmdSpeedLimitOnHex) }
+                    var speedLimitOffHex by remember { mutableStateOf(proto.cmdSpeedLimitOffHex) }
+                    var eceOnHex by remember { mutableStateOf(proto.cmdEceOnHex) }
+                    var eceOffHex by remember { mutableStateOf(proto.cmdEceOffHex) }
+                    var rebootHex by remember { mutableStateOf(proto.cmdRebootBikeHex) }
+                    var shutdownBmsHex by remember { mutableStateOf(proto.cmdShutdownBmsHex) }
                     var navHeaderHex by remember { mutableStateOf(proto.navSyncHeaderHex) }
                     var alertHeaderHex by remember { mutableStateOf(proto.alertSyncHeaderHex) }
 
@@ -548,6 +554,13 @@ fun SettingsDetailSheet(
                     MonoField("Hex Tìm xe (Còi & Đèn)", findHex) { findHex = it }
                     MonoField("Header Hex Đồng bộ chỉ đường", navHeaderHex) { navHeaderHex = it }
                     MonoField("Header Hex Đồng bộ cảnh báo", alertHeaderHex) { alertHeaderHex = it }
+                    HorizontalDivider(color = CardBorder)
+                    MonoField("Hex Giới hạn tốc độ (Bật)", speedLimitOnHex) { speedLimitOnHex = it }
+                    MonoField("Hex Giới hạn tốc độ (Tắt)", speedLimitOffHex) { speedLimitOffHex = it }
+                    MonoField("Hex Chế độ ECE (Bật)", eceOnHex) { eceOnHex = it }
+                    MonoField("Hex Chế độ ECE (Tắt)", eceOffHex) { eceOffHex = it }
+                    MonoField("Hex Khởi động lại xe", rebootHex) { rebootHex = it }
+                    MonoField("Hex Tắt BMS", shutdownBmsHex) { shutdownBmsHex = it }
 
                     Button(
                         onClick = {
@@ -561,6 +574,12 @@ fun SettingsDetailSheet(
                                     cmdLockHex = lockHex.trim(),
                                     cmdUnlockHex = unlockHex.trim(),
                                     cmdFindBikeHex = findHex.trim(),
+                                    cmdSpeedLimitOnHex = speedLimitOnHex.trim(),
+                                    cmdSpeedLimitOffHex = speedLimitOffHex.trim(),
+                                    cmdEceOnHex = eceOnHex.trim(),
+                                    cmdEceOffHex = eceOffHex.trim(),
+                                    cmdRebootBikeHex = rebootHex.trim(),
+                                    cmdShutdownBmsHex = shutdownBmsHex.trim(),
                                     navSyncHeaderHex = navHeaderHex.trim().ifEmpty { "A5 02" },
                                     alertSyncHeaderHex = alertHeaderHex.trim().ifEmpty { "A5 03" },
                                 ),

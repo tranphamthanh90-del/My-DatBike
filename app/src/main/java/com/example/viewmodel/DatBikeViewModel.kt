@@ -71,6 +71,7 @@ data class DatBikeUiState(
     val showEditQuickModesSheet: Boolean = false,
     val showNavigationSheet: Boolean = false,
     val showAlertsSheet: Boolean = false,
+    val showAdvancedScreen: Boolean = false,
     val activeSettingsSheet: SettingsSheetType? = null,
     val pendingPinCommand: BikeCommand? = null,
     val snackbarMessage: String? = null,
@@ -802,7 +803,114 @@ class DatBikeViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openSettingsSheet(sheet: SettingsSheetType) {
-        _uiState.update { it.copy(activeSettingsSheet = sheet) }
+        if (sheet == SettingsSheetType.ADVANCED_BLE) {
+            _uiState.update { it.copy(showAdvancedScreen = true, activeSettingsSheet = null) }
+        } else {
+            _uiState.update { it.copy(activeSettingsSheet = sheet) }
+        }
+    }
+
+    fun openBleProtocolConfigSheet() {
+        _uiState.update { it.copy(activeSettingsSheet = SettingsSheetType.ADVANCED_BLE) }
+    }
+
+    fun closeAdvancedScreen() {
+        _uiState.update { it.copy(showAdvancedScreen = false) }
+    }
+
+    fun setWarrantySafeMode(enabled: Boolean) {
+        updateSettings { it.copy(warrantySafeMode = enabled) }
+        showToast(
+            if (enabled) {
+                "Đã tắt Vùng nguy hiểm · Bảo vệ bảo hành đang bật"
+            } else {
+                "Đã bật Vùng nguy hiểm · Hãy thận trọng khi thao tác"
+            },
+        )
+    }
+
+    fun toggleSpeedLimitMode(enable: Boolean) {
+        val state = _uiState.value
+        if (state.settings.warrantySafeMode) {
+            showToast("Vùng nguy hiểm đang tắt để bảo vệ bảo hành.")
+            return
+        }
+        updateSettings { it.copy(speedLimitModeEnabled = enable) }
+        if (state.isConnected) {
+            executeBikeCommand(if (enable) BikeCommand.SPEED_LIMIT_ON else BikeCommand.SPEED_LIMIT_OFF)
+        } else {
+            showToast(if (enable) "Đã bật Chế độ giới hạn tốc độ (sẽ gửi khi kết nối BLE)" else "Đã tắt Chế độ giới hạn tốc độ")
+        }
+    }
+
+    fun toggleEceMode(enable: Boolean) {
+        val state = _uiState.value
+        if (state.settings.warrantySafeMode) {
+            showToast("Vùng nguy hiểm đang tắt để bảo vệ bảo hành.")
+            return
+        }
+        updateSettings { it.copy(eceModeEnabled = enable) }
+        if (state.isConnected) {
+            executeBikeCommand(if (enable) BikeCommand.ECE_MODE_ON else BikeCommand.ECE_MODE_OFF)
+        } else {
+            showToast(if (enable) "Đã bật Chế độ ECE (sẽ gửi khi kết nối BLE)" else "Đã tắt Chế độ ECE")
+        }
+    }
+
+    fun executeRebootBike() {
+        val state = _uiState.value
+        if (state.settings.warrantySafeMode) {
+            showToast("Vùng nguy hiểm đang tắt để bảo vệ bảo hành.")
+            return
+        }
+        if ((state.telemetry.speedKmh ?: 0f) > 0.5f) {
+            showToast("Không thể khởi động lại khi xe đang di chuyển! Hãy dừng hẳn xe.")
+            return
+        }
+        if (!state.isConnected) {
+            showToast("Cần kết nối Bluetooth với xe để khởi động lại.")
+            return
+        }
+        executeBikeCommand(BikeCommand.REBOOT_BIKE)
+    }
+
+    fun executeShutdownBms() {
+        val state = _uiState.value
+        if (state.settings.warrantySafeMode) {
+            showToast("Vùng nguy hiểm đang tắt để bảo vệ bảo hành.")
+            return
+        }
+        if ((state.telemetry.speedKmh ?: 0f) > 0.5f) {
+            showToast("Không thể tắt BMS khi xe đang di chuyển! Hãy dừng hẳn xe.")
+            return
+        }
+        if (!state.isConnected) {
+            showToast("Cần kết nối Bluetooth với xe để thực hiện tắt BMS.")
+            return
+        }
+        executeBikeCommand(BikeCommand.SHUTDOWN_BMS)
+    }
+
+    fun setKeepOtaCheck(enabled: Boolean) {
+        updateSettings { it.copy(keepOtaCheckEnabled = enabled) }
+        showToast(if (enabled) "Đã bật giữ kiểm tra OTA chính hãng" else "Đã tắt kiểm tra OTA tự động")
+    }
+
+    fun checkFirmwareReadOnly() {
+        if (!_uiState.value.isConnected) {
+            showToast("Kết nối xe qua Bluetooth để đọc phiên bản Firmware (chỉ đọc, giữ nguyên OTA hãng)")
+            return
+        }
+        val fw = _uiState.value.telemetry.firmwareVersion
+        if (!fw.isNullOrBlank()) {
+            showToast("Firmware hiện tại: $fw (Chỉ đọc · Giữ nguyên OTA chính hãng)")
+        } else {
+            bleManager.readCharacteristic(
+                serviceUuid = "0000180a-0000-1000-8000-00805f9b34fb",
+                characteristicUuid = "00002a26-0000-1000-8000-00805f9b34fb",
+            )
+            showToast("Đang đọc phiên bản Firmware chuẩn 0x2A26 (an toàn bảo hành)")
+        }
     }
 
     fun closeSettingsSheet() {

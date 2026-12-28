@@ -150,4 +150,27 @@
     <string name="alerts_empty">Hệ thống ổn định · Chưa có cảnh báo nào.</string>
     <string name="notif_permission_title">Cần quyền thông báo</string>
     <string name="notif_permission_desc">Cấp quyền để hiển thị thông báo chỉ đường và cảnh báo trên thanh trạng thái.</string>
+
+    <!-- Advanced & Danger Zone (Warranty Safe) -->
+    <string name="advanced_screen_title">Nâng cao</string>
+    <string name="advanced_back_cd">Quay lại Cài đặt</string>
+    <string name="warranty_guard_title">Bảo vệ bảo hành hãng</string>
+    <string name="warranty_guard_active_desc">Đang bật · Chặn mọi lệnh ghi ECU/BMS/tốc độ để không ảnh hưởng bảo hành Dat Bike.</string>
+    <string name="warranty_guard_inactive_desc">Đã mở khoá tạm thời · Cẩn trọng khi thao tác trong Vùng nguy hiểm.</string>
+    <string name="warranty_badge_safe">An toàn bảo hành</string>
+    <string name="warranty_badge_locked">Đã khoá bảo vệ</string>
+
+    <string name="danger_zone_header">Vùng nguy hiểm</string>
+    <string name="danger_speed_limit_title">Chế độ giới hạn tốc độ</string>
+    <string name="danger_speed_limit_sub">Có thể ảnh hưởng bảo hành</string>
+    <string name="danger_ece_title">Chế độ ECE</string>
+    <string name="danger_ece_sub">Có thể ảnh hưởng bảo hành; cần xác nhận trước khi bật</string>
+    <string name="danger_reboot_title">Khởi động lại xe</string>
+    <string name="danger_reboot_sub">Thao tác nguy hiểm, yêu cầu xe dừng</string>
+    <string name="danger_bms_title">Tắt BMS</string>
+    <string name="danger_bms_sub">Thao tác nguy hiểm, cần xác nhận</string>
+    <string name="danger_firmware_title">Firmware xe</string>
+    <string name="danger_firmware_sub">Chỉ Android; giữ kiểm tra OTA</string>
+    <string name="advanced_ble_config_title">Cấu hình giao thức BLE GATT</string>
+    <string name="advanced_ble_config_sub">Tuỳ chỉnh UUID và gói tin lệnh Hex (không thay đổi firmware xe)</string>
 </resources>
