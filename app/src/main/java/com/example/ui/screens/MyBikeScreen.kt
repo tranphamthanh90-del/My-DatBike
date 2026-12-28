@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Route
@@ -98,6 +99,8 @@ fun MyBikeScreen(
     onToggleNotify: (serviceUuid: String, charUuid: String, enable: Boolean) -> Unit,
     onSendCustomHex: (hex: String, serviceUuid: String?, charUuid: String?) -> Unit,
     onClearLogs: () -> Unit,
+    onOpenNavigation: () -> Unit,
+    onOpenAlerts: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -164,6 +167,49 @@ fun MyBikeScreen(
                         Text(stringResource(R.string.scanner_connect_btn))
                     }
                 }
+            }
+        }
+
+        // Quick Sync Shortcuts (Navigation HUD + Operational Alerts)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedButton(
+                onClick = onOpenNavigation,
+                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.65f)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("my_bike_nav_sync_btn"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Navigation,
+                    contentDescription = null,
+                    tint = ElectricCyan,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.nav_sync_title), color = ElectricCyan)
+            }
+            OutlinedButton(
+                onClick = onOpenAlerts,
+                border = BorderStroke(1.dp, AmberSignal.copy(alpha = 0.65f)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("my_bike_alerts_btn"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.NotificationsActive,
+                    contentDescription = null,
+                    tint = AmberSignal,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Cảnh báo (${uiState.alerts.size})", color = AmberSignal)
             }
         }
 

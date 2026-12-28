@@ -695,6 +695,70 @@ class DatBikeBleManager(
         return true
     }
 
+    fun sendNavigationSyncPacket(
+        maneuverCode: Byte,
+        distanceMeters: Int,
+        roadName: String,
+    ): Pair<Boolean, String> {
+        val header = parseHexString(protocolConfig.navSyncHeaderHex) ?: byteArrayOf(0xA5.toByte(), 0x02)
+        val clampedDist = distanceMeters.coerceIn(0, 65535)
+        val roadAscii = stripVietnameseAccentsForHud(roadName).take(14)
+        val textBytes = roadAscii.toByteArray(Charsets.UTF_8)
+        val payload = ByteArray(header.size + 4 + textBytes.size)
+        header.copyInto(payload, 0)
+        val offset = header.size
+        payload[offset] = maneuverCode
+        payload[offset + 1] = ((clampedDist shr 8) and 0xFF).toByte()
+        payload[offset + 2] = (clampedDist and 0xFF).toByte()
+        payload[offset + 3] = textBytes.size.toByte()
+        textBytes.copyInto(payload, offset + 4)
+
+        val hex = payload.toHexString()
+        val sent = if (_connectionState.value == BleConnectionState.CONNECTED) {
+            sendCommandHex("Đồng bộ chỉ đường ($roadAscii)", hex)
+        } else {
+            false
+        }
+        return sent to hex
+    }
+
+    fun sendAlertSyncPacket(
+        alertCode: Byte,
+        severityCode: Byte,
+        valueByte: Int,
+        shortMessage: String,
+    ): Pair<Boolean, String> {
+        val header = parseHexString(protocolConfig.alertSyncHeaderHex) ?: byteArrayOf(0xA5.toByte(), 0x03)
+        val msgAscii = stripVietnameseAccentsForHud(shortMessage).take(14)
+        val textBytes = msgAscii.toByteArray(Charsets.UTF_8)
+        val payload = ByteArray(header.size + 4 + textBytes.size)
+        header.copyInto(payload, 0)
+        val offset = header.size
+        payload[offset] = alertCode
+        payload[offset + 1] = severityCode
+        payload[offset + 2] = (valueByte and 0xFF).toByte()
+        payload[offset + 3] = textBytes.size.toByte()
+        textBytes.copyInto(payload, offset + 4)
+
+        val hex = payload.toHexString()
+        val sent = if (_connectionState.value == BleConnectionState.CONNECTED) {
+            sendCommandHex("Đồng bộ cảnh báo ($msgAscii)", hex)
+        } else {
+            false
+        }
+        return sent to hex
+    }
+
+    private fun stripVietnameseAccentsForHud(input: String): String {
+        val normalized = java.text.Normalizer.normalize(input, java.text.Normalizer.Form.NFD)
+        return normalized
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            .replace('đ', 'd')
+            .replace('Đ', 'D')
+            .replace(Regex("[^\\x20-\\x7E]"), "")
+            .trim()
+    }
+
     private fun handleIncomingCharacteristicBytes(uuid: String, bytes: ByteArray) {
         val lowerUuid = uuid.lowercase(Locale.ROOT)
         val hex = bytes.toHexString()

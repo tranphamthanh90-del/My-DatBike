@@ -133,4 +133,21 @@
     <string name="cd_left_turn">Đèn xi-nhan trái</string>
     <string name="cd_headlight">Đèn pha trước</string>
     <string name="cd_right_turn">Đèn xi-nhan phải</string>
+
+    <!-- Navigation & Alert Sync -->
+    <string name="nav_sync_title">Chỉ đường lên xe</string>
+    <string name="nav_sync_sub">Đồng bộ hướng rẽ lên màn hình xe</string>
+    <string name="nav_sync_active">Đang chỉ đường</string>
+    <string name="nav_synced_badge">Đã đồng bộ lên xe</string>
+    <string name="nav_phone_only_badge">Chỉ trên điện thoại</string>
+    <string name="nav_next_step">Bước tiếp</string>
+    <string name="nav_stop">Dừng</string>
+    <string name="nav_open_maps">Mở Google Maps</string>
+    <string name="nav_push_to_bike">Phát &amp; đồng bộ lên xe</string>
+
+    <string name="alerts_center_title">Cảnh báo vận hành</string>
+    <string name="alerts_center_sub">Cảnh báo pin, nhiệt độ, tốc độ &amp; lộ trình</string>
+    <string name="alerts_empty">Hệ thống ổn định · Chưa có cảnh báo nào.</string>
+    <string name="notif_permission_title">Cần quyền thông báo</string>
+    <string name="notif_permission_desc">Cấp quyền để hiển thị thông báo chỉ đường và cảnh báo trên thanh trạng thái.</string>
 </resources>

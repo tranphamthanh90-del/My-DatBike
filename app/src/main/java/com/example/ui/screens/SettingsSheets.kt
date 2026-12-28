@@ -401,11 +401,45 @@ fun SettingsDetailSheet(
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                     )
                     SettingSwitchRow(
-                        title = "Phản hồi rung khi gửi lệnh",
-                        subtitle = "Rung nhẹ xác nhận thao tác điều khiển xe",
-                        checked = settings.hapticFeedbackEnabled,
+                        title = "Thông báo trên thanh trạng thái điện thoại",
+                        subtitle = "Hiển thị chỉ đường và cảnh báo vận hành bằng thông báo Android",
+                        checked = settings.phoneNotificationsEnabled,
                         onCheckedChange = { checked ->
-                            onUpdateSettings { it.copy(hapticFeedbackEnabled = checked) }
+                            onUpdateSettings { it.copy(phoneNotificationsEnabled = checked) }
+                        },
+                    )
+                    SettingSwitchRow(
+                        title = "Đồng bộ chỉ đường lên màn hình xe",
+                        subtitle = "Gửi gói tin BLE HUD hướng rẽ & khoảng cách khi có kết nối",
+                        checked = settings.syncNavToBikeEnabled,
+                        onCheckedChange = { checked ->
+                            onUpdateSettings { it.copy(syncNavToBikeEnabled = checked) }
+                        },
+                    )
+                    SettingSwitchRow(
+                        title = "Đồng bộ cảnh báo lên xe qua BLE",
+                        subtitle = "Tự động đẩy cảnh báo pin, tốc độ, nhiệt độ & lộ trình sang xe",
+                        checked = settings.syncAlertsToBikeEnabled,
+                        onCheckedChange = { checked ->
+                            onUpdateSettings { it.copy(syncAlertsToBikeEnabled = checked) }
+                        },
+                    )
+                    HorizontalDivider(color = CardBorder)
+                    SettingSwitchRow(
+                        title = "Cảnh báo vượt ngưỡng tốc độ",
+                        subtitle = "Phát cảnh báo khi vượt quá ${settings.speedAlertLimitKmh} km/h",
+                        checked = settings.speedAlertEnabled,
+                        onCheckedChange = { checked ->
+                            onUpdateSettings { it.copy(speedAlertEnabled = checked) }
+                        },
+                    )
+                    SettingSliderRow(
+                        title = "Ngưỡng tốc độ cảnh báo",
+                        valueText = "${settings.speedAlertLimitKmh} km/h",
+                        value = settings.speedAlertLimitKmh.toFloat(),
+                        valueRange = 40f..90f,
+                        onValueChange = { v ->
+                            onUpdateSettings { it.copy(speedAlertLimitKmh = (v / 5f).roundToInt() * 5) }
                         },
                     )
                     SettingSliderRow(
@@ -417,9 +451,27 @@ fun SettingsDetailSheet(
                             onUpdateSettings { it.copy(lowBatteryAlertPercent = v.roundToInt()) }
                         },
                     )
+                    SettingSliderRow(
+                        title = "Ngưỡng cảnh báo nhiệt độ pin cao",
+                        valueText = "${settings.highTempAlertC}°C",
+                        value = settings.highTempAlertC.toFloat(),
+                        valueRange = 40f..60f,
+                        onValueChange = { v ->
+                            onUpdateSettings { it.copy(highTempAlertC = v.roundToInt()) }
+                        },
+                    )
+                    HorizontalDivider(color = CardBorder)
+                    SettingSwitchRow(
+                        title = "Phản hồi rung khi gửi lệnh",
+                        subtitle = "Rung nhẹ xác nhận thao tác điều khiển xe",
+                        checked = settings.hapticFeedbackEnabled,
+                        onCheckedChange = { checked ->
+                            onUpdateSettings { it.copy(hapticFeedbackEnabled = checked) }
+                        },
+                    )
                     SettingSwitchRow(
                         title = "Giờ yên lặng ban đêm (22:00 - 06:00)",
-                        subtitle = "Giảm âm báo khi bật/tắt khoá vào ban đêm",
+                        subtitle = "Tắt âm báo thông báo thường vào ban đêm (giữ cảnh báo khẩn cấp)",
                         checked = settings.quietHoursEnabled,
                         onCheckedChange = { checked ->
                             onUpdateSettings { it.copy(quietHoursEnabled = checked) }
@@ -472,6 +524,8 @@ fun SettingsDetailSheet(
                     var lockHex by remember { mutableStateOf(proto.cmdLockHex) }
                     var unlockHex by remember { mutableStateOf(proto.cmdUnlockHex) }
                     var findHex by remember { mutableStateOf(proto.cmdFindBikeHex) }
+                    var navHeaderHex by remember { mutableStateOf(proto.navSyncHeaderHex) }
+                    var alertHeaderHex by remember { mutableStateOf(proto.alertSyncHeaderHex) }
 
                     Text(
                         text = "Cấu hình giao thức BLE GATT",
@@ -492,6 +546,8 @@ fun SettingsDetailSheet(
                     MonoField("Hex Khoá xe", lockHex) { lockHex = it }
                     MonoField("Hex Mở khoá", unlockHex) { unlockHex = it }
                     MonoField("Hex Tìm xe (Còi & Đèn)", findHex) { findHex = it }
+                    MonoField("Header Hex Đồng bộ chỉ đường", navHeaderHex) { navHeaderHex = it }
+                    MonoField("Header Hex Đồng bộ cảnh báo", alertHeaderHex) { alertHeaderHex = it }
 
                     Button(
                         onClick = {
@@ -505,6 +561,8 @@ fun SettingsDetailSheet(
                                     cmdLockHex = lockHex.trim(),
                                     cmdUnlockHex = unlockHex.trim(),
                                     cmdFindBikeHex = findHex.trim(),
+                                    navSyncHeaderHex = navHeaderHex.trim().ifEmpty { "A5 02" },
+                                    alertSyncHeaderHex = alertHeaderHex.trim().ifEmpty { "A5 03" },
                                 ),
                             )
                             onDismiss()

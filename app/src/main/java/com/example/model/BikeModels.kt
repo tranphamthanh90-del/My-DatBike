@@ -113,6 +113,72 @@ data class TripRecord(
     val batteryDeltaPercent: Int,
 )
 
+enum class NavManeuver(val bleCode: Byte, val labelVi: String) {
+    STRAIGHT(0x01, "Đi thẳng"),
+    TURN_LEFT(0x02, "Rẽ trái"),
+    TURN_RIGHT(0x03, "Rẽ phải"),
+    SLIGHT_LEFT(0x04, "Chếch sang trái"),
+    SLIGHT_RIGHT(0x05, "Chếch sang phải"),
+    ROUNDABOUT(0x06, "Vào vòng xuyến"),
+    U_TURN(0x07, "Quay đầu"),
+    ARRIVED(0x08, "Đã đến đích"),
+}
+
+data class NavigationStep(
+    val id: Long,
+    val maneuver: NavManeuver,
+    val distanceMeters: Int,
+    val roadName: String,
+)
+
+data class ActiveNavigationState(
+    val isActive: Boolean = false,
+    val destinationName: String = "",
+    val steps: List<NavigationStep> = emptyList(),
+    val currentStepIndex: Int = 0,
+    val syncedToBike: Boolean = false,
+    val lastSyncedHex: String? = null,
+    val lastSyncTime: String? = null,
+) {
+    val currentStep: NavigationStep?
+        get() = steps.getOrNull(currentStepIndex)
+
+    val totalRemainingMeters: Int
+        get() = if (currentStepIndex < steps.size) {
+            steps.subList(currentStepIndex, steps.size).sumOf { it.distanceMeters }
+        } else {
+            0
+        }
+}
+
+enum class AlertSeverity(val bleCode: Byte, val labelVi: String) {
+    INFO(0x01, "Thông tin"),
+    WARNING(0x02, "Cảnh báo"),
+    CRITICAL(0x03, "Khẩn cấp"),
+}
+
+enum class BikeAlertType(val bleCode: Byte, val defaultTitleVi: String) {
+    LOW_BATTERY(0x01, "Cảnh báo pin yếu"),
+    HIGH_TEMP(0x02, "Nhiệt độ pin cao"),
+    SPEED_LIMIT(0x03, "Vượt ngưỡng tốc độ"),
+    ANTI_THEFT_DISCONNECT(0x04, "Mất kết nối / Chống trộm"),
+    HAZARD_AHEAD(0x05, "Chướng ngại vật phía trước"),
+    RAIN_SLIPPERY(0x06, "Trời mưa, đường trơn"),
+    CHARGE_REMINDER(0x07, "Nhắc kiểm tra sạc pin"),
+}
+
+data class BikeAlertItem(
+    val id: Long,
+    val type: BikeAlertType,
+    val severity: AlertSeverity,
+    val title: String,
+    val message: String,
+    val timestamp: String,
+    val syncedToBike: Boolean,
+    val hexPayload: String? = null,
+    val unread: Boolean = true,
+)
+
 data class BleProtocolConfig(
     val primaryServiceUuid: String = "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
     val commandWriteUuid: String = "6e400002-b5a3-f393-e0a9-e50e24dcca9e",
@@ -129,6 +195,8 @@ data class BleProtocolConfig(
     val cmdRightTurnHex: String = "A5 01 06 02",
     val cmdHeadlightHex: String = "A5 01 07 01",
     val cmdReverseHex: String = "A5 01 08 01",
+    val navSyncHeaderHex: String = "A5 02",
+    val alertSyncHeaderHex: String = "A5 03",
 ) {
     fun hexFor(command: BikeCommand): String = when (command) {
         BikeCommand.POWER_ON -> cmdPowerOnHex
@@ -161,6 +229,12 @@ data class AppSettings(
     val regenBrakingLevel: Int = 2,
     val hapticFeedbackEnabled: Boolean = true,
     val lowBatteryAlertPercent: Int = 20,
+    val speedAlertEnabled: Boolean = true,
+    val speedAlertLimitKmh: Int = 60,
+    val highTempAlertC: Int = 48,
+    val phoneNotificationsEnabled: Boolean = true,
+    val syncNavToBikeEnabled: Boolean = true,
+    val syncAlertsToBikeEnabled: Boolean = true,
     val quietHoursEnabled: Boolean = false,
     val autoReconnectOnLaunch: Boolean = true,
     val keepScreenOn: Boolean = false,

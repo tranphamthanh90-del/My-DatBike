@@ -40,6 +40,12 @@ class DatBikePreferencesRepository(
         val REGEN_LEVEL = intPreferencesKey("regen_level")
         val HAPTIC_ENABLED = booleanPreferencesKey("haptic_enabled")
         val LOW_BATTERY_ALERT = intPreferencesKey("low_battery_alert")
+        val SPEED_ALERT_ENABLED = booleanPreferencesKey("speed_alert_enabled")
+        val SPEED_ALERT_LIMIT = intPreferencesKey("speed_alert_limit")
+        val HIGH_TEMP_ALERT_C = intPreferencesKey("high_temp_alert_c")
+        val PHONE_NOTIF_ENABLED = booleanPreferencesKey("phone_notif_enabled")
+        val SYNC_NAV_TO_BIKE = booleanPreferencesKey("sync_nav_to_bike")
+        val SYNC_ALERTS_TO_BIKE = booleanPreferencesKey("sync_alerts_to_bike")
         val QUIET_HOURS = booleanPreferencesKey("quiet_hours")
         val AUTO_RECONNECT = booleanPreferencesKey("auto_reconnect")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
@@ -76,6 +82,12 @@ class DatBikePreferencesRepository(
             regenBrakingLevel = prefs[Keys.REGEN_LEVEL] ?: default.regenBrakingLevel,
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_ENABLED] ?: default.hapticFeedbackEnabled,
             lowBatteryAlertPercent = prefs[Keys.LOW_BATTERY_ALERT] ?: default.lowBatteryAlertPercent,
+            speedAlertEnabled = prefs[Keys.SPEED_ALERT_ENABLED] ?: default.speedAlertEnabled,
+            speedAlertLimitKmh = prefs[Keys.SPEED_ALERT_LIMIT] ?: default.speedAlertLimitKmh,
+            highTempAlertC = prefs[Keys.HIGH_TEMP_ALERT_C] ?: default.highTempAlertC,
+            phoneNotificationsEnabled = prefs[Keys.PHONE_NOTIF_ENABLED] ?: default.phoneNotificationsEnabled,
+            syncNavToBikeEnabled = prefs[Keys.SYNC_NAV_TO_BIKE] ?: default.syncNavToBikeEnabled,
+            syncAlertsToBikeEnabled = prefs[Keys.SYNC_ALERTS_TO_BIKE] ?: default.syncAlertsToBikeEnabled,
             quietHoursEnabled = prefs[Keys.QUIET_HOURS] ?: default.quietHoursEnabled,
             autoReconnectOnLaunch = prefs[Keys.AUTO_RECONNECT] ?: default.autoReconnectOnLaunch,
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: default.keepScreenOn,
@@ -116,6 +128,12 @@ class DatBikePreferencesRepository(
             prefs[Keys.REGEN_LEVEL] = updated.regenBrakingLevel
             prefs[Keys.HAPTIC_ENABLED] = updated.hapticFeedbackEnabled
             prefs[Keys.LOW_BATTERY_ALERT] = updated.lowBatteryAlertPercent
+            prefs[Keys.SPEED_ALERT_ENABLED] = updated.speedAlertEnabled
+            prefs[Keys.SPEED_ALERT_LIMIT] = updated.speedAlertLimitKmh
+            prefs[Keys.HIGH_TEMP_ALERT_C] = updated.highTempAlertC
+            prefs[Keys.PHONE_NOTIF_ENABLED] = updated.phoneNotificationsEnabled
+            prefs[Keys.SYNC_NAV_TO_BIKE] = updated.syncNavToBikeEnabled
+            prefs[Keys.SYNC_ALERTS_TO_BIKE] = updated.syncAlertsToBikeEnabled
             prefs[Keys.QUIET_HOURS] = updated.quietHoursEnabled
             prefs[Keys.AUTO_RECONNECT] = updated.autoReconnectOnLaunch
             prefs[Keys.KEEP_SCREEN_ON] = updated.keepScreenOn
@@ -202,6 +220,12 @@ class DatBikePreferencesRepository(
             regenBrakingLevel = prefs[Keys.REGEN_LEVEL] ?: default.regenBrakingLevel,
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_ENABLED] ?: default.hapticFeedbackEnabled,
             lowBatteryAlertPercent = prefs[Keys.LOW_BATTERY_ALERT] ?: default.lowBatteryAlertPercent,
+            speedAlertEnabled = prefs[Keys.SPEED_ALERT_ENABLED] ?: default.speedAlertEnabled,
+            speedAlertLimitKmh = prefs[Keys.SPEED_ALERT_LIMIT] ?: default.speedAlertLimitKmh,
+            highTempAlertC = prefs[Keys.HIGH_TEMP_ALERT_C] ?: default.highTempAlertC,
+            phoneNotificationsEnabled = prefs[Keys.PHONE_NOTIF_ENABLED] ?: default.phoneNotificationsEnabled,
+            syncNavToBikeEnabled = prefs[Keys.SYNC_NAV_TO_BIKE] ?: default.syncNavToBikeEnabled,
+            syncAlertsToBikeEnabled = prefs[Keys.SYNC_ALERTS_TO_BIKE] ?: default.syncAlertsToBikeEnabled,
             quietHoursEnabled = prefs[Keys.QUIET_HOURS] ?: default.quietHoursEnabled,
             autoReconnectOnLaunch = prefs[Keys.AUTO_RECONNECT] ?: default.autoReconnectOnLaunch,
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: default.keepScreenOn,
@@ -233,6 +257,8 @@ class DatBikePreferencesRepository(
                 cmdRightTurnHex = obj.optString("right", def.cmdRightTurnHex),
                 cmdHeadlightHex = obj.optString("light", def.cmdHeadlightHex),
                 cmdReverseHex = obj.optString("rev", def.cmdReverseHex),
+                navSyncHeaderHex = obj.optString("navHdr", def.navSyncHeaderHex),
+                alertSyncHeaderHex = obj.optString("alertHdr", def.alertSyncHeaderHex),
             )
         } catch (_: Exception) {
             def
@@ -255,6 +281,8 @@ class DatBikePreferencesRepository(
         put("right", cfg.cmdRightTurnHex)
         put("light", cfg.cmdHeadlightHex)
         put("rev", cfg.cmdReverseHex)
+        put("navHdr", cfg.navSyncHeaderHex)
+        put("alertHdr", cfg.alertSyncHeaderHex)
     }.toString()
 
     private fun parseBikesJson(raw: String?): List<SavedBikeProfile> {

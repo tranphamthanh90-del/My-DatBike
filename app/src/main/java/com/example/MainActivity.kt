@@ -1,8 +1,10 @@
 package com.example
 
+import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -29,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,10 +48,12 @@ import com.example.model.MainTab
 import com.example.ui.components.BluetoothStatusBanner
 import com.example.ui.components.DatBikeBottomBar
 import com.example.ui.components.DatBikeTopBar
+import com.example.ui.screens.AlertsCenterSheet
 import com.example.ui.screens.BleScannerSheet
 import com.example.ui.screens.EditQuickModesSheet
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MyBikeScreen
+import com.example.ui.screens.NavigationSyncSheet
 import com.example.ui.screens.PinVerificationDialog
 import com.example.ui.screens.SettingsDetailSheet
 import com.example.ui.screens.SettingsScreen
@@ -60,8 +65,11 @@ import com.example.ui.theme.TextPrimary
 import com.example.viewmodel.DatBikeViewModel
 
 class MainActivity : ComponentActivity() {
+    private val incomingSharedText = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        extractSharedDestination(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -69,6 +77,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             DatBikeTheme {
                 DatBikeApp(
+                    sharedDestinationText = incomingSharedText.value,
+                    onSharedDestinationConsumed = { incomingSharedText.value = null },
                     onKeepScreenOnChanged = { keepOn ->
                         if (keepOn) {
                             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -80,10 +90,27 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractSharedDestination(intent)
+    }
+
+    private fun extractSharedDestination(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (!shared.isNullOrBlank()) {
+                incomingSharedText.value = shared
+            }
+        }
+    }
 }
 
 @Composable
 fun DatBikeApp(
+    sharedDestinationText: String?,
+    onSharedDestinationConsumed: () -> Unit,
     onKeepScreenOnChanged: (Boolean) -> Unit,
     viewModel: DatBikeViewModel = viewModel(),
 ) {
@@ -101,6 +128,12 @@ fun DatBikeApp(
         }
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {
+        viewModel.refreshBluetoothAndPermissions()
+    }
+
     val enableBluetoothLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) {
@@ -114,6 +147,14 @@ fun DatBikeApp(
         permissionLauncher.launch(viewModel.bleManager.requiredPermissions())
     }
 
+    val requestNotificationPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.refreshBluetoothAndPermissions()
+        }
+    }
+
     val requestEnableBluetooth: () -> Unit = {
         if (!viewModel.bleManager.hasBlePermissions()) {
             requestBlePermissions()
@@ -122,7 +163,15 @@ fun DatBikeApp(
         }
     }
 
-    // Refresh Bluetooth state on resume
+    // Consume shared destination from external Maps Share Intent
+    LaunchedEffect(sharedDestinationText) {
+        if (!sharedDestinationText.isNullOrBlank()) {
+            viewModel.handleSharedDestinationText(sharedDestinationText)
+            onSharedDestinationConsumed()
+        }
+    }
+
+    // Refresh Bluetooth & notification state on resume
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -247,6 +296,11 @@ fun DatBikeApp(
                         },
                         onOpenMyBike = { viewModel.selectTab(MainTab.MY_BIKE) },
                         onOpenScanner = { viewModel.openScannerSheet() },
+                        onOpenNavigation = { viewModel.openNavigationSheet() },
+                        onAdvanceNavigation = { viewModel.advanceNavigationStep() },
+                        onStopNavigation = { viewModel.stopNavigation() },
+                        onOpenAlerts = { viewModel.openAlertsSheet() },
+                        onDismissAlert = { viewModel.dismissAlert(it) },
                     )
 
                     MainTab.MY_BIKE -> MyBikeScreen(
@@ -262,6 +316,8 @@ fun DatBikeApp(
                             viewModel.sendCustomHexCommand(hex, svc, ch)
                         },
                         onClearLogs = { viewModel.clearPacketLogs() },
+                        onOpenNavigation = { viewModel.openNavigationSheet() },
+                        onOpenAlerts = { viewModel.openAlertsSheet() },
                     )
 
                     MainTab.SETTINGS -> SettingsScreen(
@@ -284,6 +340,45 @@ fun DatBikeApp(
             onForgetBike = { address -> viewModel.forgetBike(address) },
             onRequestPermissions = requestBlePermissions,
             onEnableBluetooth = requestEnableBluetooth,
+        )
+    }
+
+    if (uiState.showNavigationSheet) {
+        NavigationSyncSheet(
+            uiState = uiState,
+            onStartOrUpdate = { dest, maneuver, dist, road, append ->
+                if (!uiState.hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    requestNotificationPermission()
+                }
+                if (uiState.settings.hapticFeedbackEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                viewModel.startOrUpdateNavigation(dest, maneuver, dist, road, append)
+            },
+            onNextStep = { viewModel.advanceNavigationStep() },
+            onResyncNow = { viewModel.syncCurrentNavigationToBike() },
+            onStopNavigation = { viewModel.stopNavigation() },
+            onRequestNotificationPermission = requestNotificationPermission,
+            onDismiss = { viewModel.closeNavigationSheet() },
+        )
+    }
+
+    if (uiState.showAlertsSheet) {
+        AlertsCenterSheet(
+            uiState = uiState,
+            onTriggerAlert = { type, title, msg, severity, valByte ->
+                if (!uiState.hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    requestNotificationPermission()
+                }
+                if (uiState.settings.hapticFeedbackEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                viewModel.triggerAndSyncAlert(type, title, msg, severity, valByte)
+            },
+            onDismissAlert = { viewModel.dismissAlert(it) },
+            onClearAll = { viewModel.clearAllAlerts() },
+            onRequestNotificationPermission = requestNotificationPermission,
+            onDismiss = { viewModel.closeAlertsSheet() },
         )
     }
 

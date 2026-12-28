@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockClock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Luggage
+import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Tune
@@ -94,6 +96,11 @@ fun HomeScreen(
     onToggleAutoUnlock: () -> Unit,
     onOpenMyBike: () -> Unit,
     onOpenScanner: () -> Unit,
+    onOpenNavigation: () -> Unit,
+    onAdvanceNavigation: () -> Unit,
+    onStopNavigation: () -> Unit,
+    onOpenAlerts: () -> Unit,
+    onDismissAlert: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -349,7 +356,149 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Live Turn-by-Turn Navigation HUD Banner (when active)
+        if (uiState.navigationState.isActive) {
+            LiveNavigationHudBanner(
+                navState = uiState.navigationState,
+                onOpenSheet = onOpenNavigation,
+                onNextStep = onAdvanceNavigation,
+                onStop = onStopNavigation,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        // Latest Unread Alert Banner (when present)
+        uiState.alerts.firstOrNull { it.unread }?.let { latestAlert ->
+            LatestAlertBanner(
+                alert = latestAlert,
+                onOpenAlerts = onOpenAlerts,
+                onDismiss = { onDismissAlert(latestAlert.id) },
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        // 2-Column Navigation & Alerts Sync Cards
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                onClick = onOpenNavigation,
+                shape = RoundedCornerShape(18.dp),
+                color = SurfaceCard,
+                border = BorderStroke(
+                    1.dp,
+                    if (uiState.navigationState.isActive) ElectricCyan else CardBorder,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 96.dp)
+                    .testTag("card_nav_sync"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Navigation,
+                            contentDescription = null,
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.nav_sync_title),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (uiState.navigationState.isActive) {
+                            uiState.navigationState.currentStep?.let {
+                                "${it.maneuver.labelVi} · ${it.roadName}"
+                            } ?: stringResource(R.string.nav_sync_active)
+                        } else {
+                            stringResource(R.string.nav_sync_sub)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (uiState.navigationState.isActive) ElectricCyan else TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onOpenAlerts,
+                shape = RoundedCornerShape(18.dp),
+                color = SurfaceCard,
+                border = BorderStroke(
+                    1.dp,
+                    if (uiState.unreadAlertsCount > 0) AmberSignal else CardBorder,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 96.dp)
+                    .testTag("card_alerts_sync"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = if (uiState.unreadAlertsCount > 0) AmberSignal else ElectricCyan,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.alerts_center_title),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (uiState.alerts.isNotEmpty()) {
+                            Text(
+                                text = "${uiState.alerts.size}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (uiState.unreadAlertsCount > 0) AmberSignal else ElectricCyan,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = uiState.alerts.firstOrNull()?.title
+                            ?: stringResource(R.string.alerts_center_sub),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (uiState.unreadAlertsCount > 0) AmberSignal else TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         // 2-Column Info Cards (Last Trip + BLE GATT Status)
         Row(

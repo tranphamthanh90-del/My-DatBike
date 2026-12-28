@@ -5,21 +5,29 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ble.DatBikeBleManager
 import com.example.data.DatBikePreferencesRepository
+import com.example.model.ActiveNavigationState
+import com.example.model.AlertSeverity
 import com.example.model.AppSettings
+import com.example.model.BikeAlertItem
+import com.example.model.BikeAlertType
 import com.example.model.BikeCommand
 import com.example.model.BleConnectionState
 import com.example.model.BlePacketLog
 import com.example.model.BleProtocolConfig
 import com.example.model.GattServiceInfo
 import com.example.model.MainTab
+import com.example.model.NavManeuver
+import com.example.model.NavigationStep
 import com.example.model.QuickActionType
 import com.example.model.SavedBikeProfile
 import com.example.model.ScannedBleDevice
 import com.example.model.TripRecord
 import com.example.model.VehicleTelemetry
+import com.example.notifications.DatBikeNotificationHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +49,7 @@ data class DatBikeUiState(
     val isBluetoothSupported: Boolean = true,
     val isBluetoothEnabled: Boolean = false,
     val hasBlePermissions: Boolean = false,
+    val hasNotificationPermission: Boolean = true,
     val connectionState: BleConnectionState = BleConnectionState.DISCONNECTED,
     val connectedAddress: String? = null,
     val connectedName: String? = null,
@@ -53,10 +62,15 @@ data class DatBikeUiState(
     val savedBikes: List<SavedBikeProfile> = emptyList(),
     val activeBikeAddress: String? = null,
     val trips: List<TripRecord> = emptyList(),
+    val navigationState: ActiveNavigationState = ActiveNavigationState(),
+    val alerts: List<BikeAlertItem> = emptyList(),
+    val sharedDestinationDraft: String = "",
     val settings: AppSettings = AppSettings(),
     val settingsSearchQuery: String = "",
     val showScannerSheet: Boolean = false,
     val showEditQuickModesSheet: Boolean = false,
+    val showNavigationSheet: Boolean = false,
+    val showAlertsSheet: Boolean = false,
     val activeSettingsSheet: SettingsSheetType? = null,
     val pendingPinCommand: BikeCommand? = null,
     val snackbarMessage: String? = null,
@@ -72,17 +86,26 @@ data class DatBikeUiState(
 
     val isConnected: Boolean
         get() = connectionState == BleConnectionState.CONNECTED
+
+    val unreadAlertsCount: Int
+        get() = alerts.count { it.unread }
 }
 
 class DatBikeViewModel(application: Application) : AndroidViewModel(application) {
     val bleManager = DatBikeBleManager(application.applicationContext)
+    val notificationHelper = DatBikeNotificationHelper(application.applicationContext)
     private val repository = DatBikePreferencesRepository(application.applicationContext)
+    private val alertIdGen = AtomicLong(1L)
+    private val stepIdGen = AtomicLong(1L)
+    private val alertTimeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+    private val lastAlertTimestampByType = mutableMapOf<BikeAlertType, Long>()
 
     private val _uiState = MutableStateFlow(
         DatBikeUiState(
             isBluetoothSupported = bleManager.isBluetoothSupported.value,
             isBluetoothEnabled = bleManager.isBluetoothEnabled.value,
             hasBlePermissions = bleManager.hasBlePermissions(),
+            hasNotificationPermission = notificationHelper.hasNotificationPermission(),
         ),
     )
     val uiState: StateFlow<DatBikeUiState> = _uiState.asStateFlow()
@@ -104,6 +127,15 @@ class DatBikeViewModel(application: Application) : AndroidViewModel(application)
             val settings = _uiState.value.settings
             if (settings.lockOnDisconnect) {
                 bleManager.updateTelemetryLocally { it.copy(isLocked = true, isPowerOn = false) }
+            }
+            if (_uiState.value.telemetry.isPowerOn) {
+                triggerAndSyncAlert(
+                    type = BikeAlertType.ANTI_THEFT_DISCONNECT,
+                    title = BikeAlertType.ANTI_THEFT_DISCONNECT.defaultTitleVi,
+                    message = "Mất kết nối Bluetooth khi xe đang bật. Đã kích hoạt trạng thái khoá an toàn.",
+                    severity = AlertSeverity.CRITICAL,
+                    valueByte = 1,
+                )
             }
         }
     }
@@ -183,6 +215,7 @@ class DatBikeViewModel(application: Application) : AndroidViewModel(application)
                     sessionStartBattery = telemetry.batteryPercent
                 }
                 _uiState.update { it.copy(telemetry = telemetry) }
+                evaluateTelemetryAlerts(telemetry)
             }
         }
         viewModelScope.launch {
@@ -282,10 +315,287 @@ class DatBikeViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update {
             it.copy(
                 hasBlePermissions = bleManager.hasBlePermissions(),
+                hasNotificationPermission = notificationHelper.hasNotificationPermission(),
                 isBluetoothEnabled = bleManager.isBluetoothEnabled.value,
                 isBluetoothSupported = bleManager.isBluetoothSupported.value,
             )
         }
+    }
+
+    private fun evaluateTelemetryAlerts(telemetry: VehicleTelemetry) {
+        val state = _uiState.value
+        if (!state.isConnected) return
+        val settings = state.settings
+        val now = System.currentTimeMillis()
+        val cooldownMs = 60_000L
+
+        telemetry.batteryPercent?.let { soc ->
+            if (!telemetry.isCharging && soc <= settings.lowBatteryAlertPercent) {
+                val last = lastAlertTimestampByType[BikeAlertType.LOW_BATTERY] ?: 0L
+                if (now - last > cooldownMs) {
+                    lastAlertTimestampByType[BikeAlertType.LOW_BATTERY] = now
+                    triggerAndSyncAlert(
+                        type = BikeAlertType.LOW_BATTERY,
+                        title = "Pin yếu còn $soc%",
+                        message = "Mức pin thấp hơn ngưỡng ${settings.lowBatteryAlertPercent}%. Hãy tìm trạm sạc sớm.",
+                        severity = if (soc <= 10) AlertSeverity.CRITICAL else AlertSeverity.WARNING,
+                        valueByte = soc,
+                    )
+                }
+            }
+        }
+
+        telemetry.batteryTempC?.let { temp ->
+            if (temp >= settings.highTempAlertC) {
+                val last = lastAlertTimestampByType[BikeAlertType.HIGH_TEMP] ?: 0L
+                if (now - last > cooldownMs) {
+                    lastAlertTimestampByType[BikeAlertType.HIGH_TEMP] = now
+                    triggerAndSyncAlert(
+                        type = BikeAlertType.HIGH_TEMP,
+                        title = "Nhiệt độ pin cao (${temp.toInt()}°C)",
+                        message = "Vượt ngưỡng ${settings.highTempAlertC}°C. Giảm tốc độ để làm mát pin.",
+                        severity = AlertSeverity.CRITICAL,
+                        valueByte = temp.toInt(),
+                    )
+                }
+            }
+        }
+
+        telemetry.speedKmh?.let { speed ->
+            if (settings.speedAlertEnabled && speed >= settings.speedAlertLimitKmh) {
+                val last = lastAlertTimestampByType[BikeAlertType.SPEED_LIMIT] ?: 0L
+                if (now - last > 20_000L) {
+                    lastAlertTimestampByType[BikeAlertType.SPEED_LIMIT] = now
+                    triggerAndSyncAlert(
+                        type = BikeAlertType.SPEED_LIMIT,
+                        title = "Vượt tốc độ ${settings.speedAlertLimitKmh} km/h",
+                        message = "Tốc độ hiện tại ${speed.toInt()} km/h. Hãy giảm ga an toàn.",
+                        severity = AlertSeverity.WARNING,
+                        valueByte = speed.toInt(),
+                    )
+                }
+            }
+        }
+    }
+
+    fun openNavigationSheet() {
+        refreshBluetoothAndPermissions()
+        _uiState.update { it.copy(showNavigationSheet = true) }
+    }
+
+    fun closeNavigationSheet() {
+        _uiState.update { it.copy(showNavigationSheet = false) }
+    }
+
+    fun openAlertsSheet() {
+        refreshBluetoothAndPermissions()
+        _uiState.update { state ->
+            state.copy(
+                showAlertsSheet = true,
+                alerts = state.alerts.map { it.copy(unread = false) },
+            )
+        }
+    }
+
+    fun closeAlertsSheet() {
+        _uiState.update { it.copy(showAlertsSheet = false) }
+    }
+
+    fun handleSharedDestinationText(rawText: String) {
+        val cleaned = rawText.trim()
+        if (cleaned.isEmpty()) return
+        val firstLine = cleaned.lines().firstOrNull { it.isNotBlank() }?.take(60) ?: cleaned.take(60)
+        _uiState.update {
+            it.copy(
+                sharedDestinationDraft = firstLine,
+                showNavigationSheet = true,
+            )
+        }
+        showToast("Đã nhập điểm đến từ chia sẻ: $firstLine")
+    }
+
+    fun startOrUpdateNavigation(
+        destination: String,
+        maneuver: NavManeuver,
+        distanceMeters: Int,
+        roadName: String,
+        appendAsStep: Boolean = false,
+    ) {
+        val newStep = NavigationStep(
+            id = stepIdGen.getAndIncrement(),
+            maneuver = maneuver,
+            distanceMeters = distanceMeters.coerceIn(10, 50_000),
+            roadName = roadName.trim().ifEmpty { destination.trim().ifEmpty { "Lộ trình hiện tại" } },
+        )
+        val currentNav = _uiState.value.navigationState
+        val updatedSteps = if (appendAsStep && currentNav.isActive) {
+            currentNav.steps + newStep
+        } else if (currentNav.isActive && currentNav.steps.isNotEmpty()) {
+            currentNav.steps.toMutableList().apply {
+                this[currentNav.currentStepIndex.coerceIn(0, lastIndex)] = newStep
+            }
+        } else {
+            listOf(newStep)
+        }
+        val nextIndex = if (appendAsStep && currentNav.isActive) {
+            currentNav.currentStepIndex
+        } else {
+            currentNav.currentStepIndex.coerceIn(0, updatedSteps.lastIndex)
+        }
+        val updatedNav = currentNav.copy(
+            isActive = true,
+            destinationName = destination.trim().ifEmpty { currentNav.destinationName.ifEmpty { newStep.roadName } },
+            steps = updatedSteps,
+            currentStepIndex = nextIndex,
+        )
+        _uiState.update { it.copy(navigationState = updatedNav, sharedDestinationDraft = "") }
+        syncCurrentNavigationToBike()
+    }
+
+    fun advanceNavigationStep() {
+        val nav = _uiState.value.navigationState
+        if (!nav.isActive || nav.steps.isEmpty()) return
+        if (nav.currentStepIndex < nav.steps.lastIndex) {
+            _uiState.update {
+                it.copy(navigationState = nav.copy(currentStepIndex = nav.currentStepIndex + 1))
+            }
+            syncCurrentNavigationToBike()
+        } else {
+            // Final step -> mark arrived and sync
+            val arrivedStep = NavigationStep(
+                id = stepIdGen.getAndIncrement(),
+                maneuver = NavManeuver.ARRIVED,
+                distanceMeters = 0,
+                roadName = nav.destinationName.ifEmpty { "Đích đến" },
+            )
+            _uiState.update {
+                it.copy(
+                    navigationState = nav.copy(
+                        steps = listOf(arrivedStep),
+                        currentStepIndex = 0,
+                    ),
+                )
+            }
+            syncCurrentNavigationToBike()
+        }
+    }
+
+    fun syncCurrentNavigationToBike() {
+        val state = _uiState.value
+        val nav = state.navigationState
+        val step = nav.currentStep ?: return
+        val settings = state.settings
+
+        val (synced, hex) = if (settings.syncNavToBikeEnabled) {
+            bleManager.sendNavigationSyncPacket(
+                maneuverCode = step.maneuver.bleCode,
+                distanceMeters = step.distanceMeters,
+                roadName = step.roadName,
+            )
+        } else {
+            false to ""
+        }
+
+        if (settings.phoneNotificationsEnabled) {
+            notificationHelper.showNavigationNotification(
+                destination = nav.destinationName,
+                step = step,
+                syncedToBike = synced,
+            )
+        }
+
+        val timeStr = alertTimeFormat.format(Date())
+        _uiState.update {
+            it.copy(
+                navigationState = it.navigationState.copy(
+                    syncedToBike = synced,
+                    lastSyncedHex = hex.ifBlank { null },
+                    lastSyncTime = timeStr,
+                ),
+            )
+        }
+
+        val status = if (synced) {
+            "Đã phát chỉ đường & đồng bộ lên màn hình xe"
+        } else {
+            "Đã phát thông báo chỉ đường trên điện thoại (chưa kết nối BLE)"
+        }
+        showToast(status)
+    }
+
+    fun stopNavigation() {
+        notificationHelper.cancelNavigationNotification()
+        val state = _uiState.value
+        if (state.isConnected && state.settings.syncNavToBikeEnabled) {
+            bleManager.sendNavigationSyncPacket(
+                maneuverCode = 0x00,
+                distanceMeters = 0,
+                roadName = "STOP",
+            )
+        }
+        _uiState.update { it.copy(navigationState = ActiveNavigationState()) }
+        showToast("Đã dừng chỉ đường lên xe")
+    }
+
+    fun triggerAndSyncAlert(
+        type: BikeAlertType,
+        title: String,
+        message: String,
+        severity: AlertSeverity,
+        valueByte: Int = 0,
+    ) {
+        val state = _uiState.value
+        val settings = state.settings
+        val (synced, hex) = if (settings.syncAlertsToBikeEnabled) {
+            bleManager.sendAlertSyncPacket(
+                alertCode = type.bleCode,
+                severityCode = severity.bleCode,
+                valueByte = valueByte,
+                shortMessage = title,
+            )
+        } else {
+            false to ""
+        }
+
+        val alertItem = BikeAlertItem(
+            id = alertIdGen.getAndIncrement(),
+            type = type,
+            severity = severity,
+            title = title,
+            message = message,
+            timestamp = alertTimeFormat.format(Date()),
+            syncedToBike = synced,
+            hexPayload = hex.ifBlank { null },
+            unread = !state.showAlertsSheet,
+        )
+
+        if (settings.phoneNotificationsEnabled) {
+            notificationHelper.showAlertNotification(
+                alert = alertItem,
+                quietHoursEnabled = settings.quietHoursEnabled,
+            )
+        }
+
+        _uiState.update { current ->
+            current.copy(alerts = (listOf(alertItem) + current.alerts).take(30))
+        }
+
+        val toastText = if (synced) {
+            "Cảnh báo \"$title\" đã đồng bộ lên xe"
+        } else {
+            "Đã phát cảnh báo \"$title\" trên điện thoại"
+        }
+        showToast(toastText)
+    }
+
+    fun dismissAlert(id: Long) {
+        _uiState.update { state ->
+            state.copy(alerts = state.alerts.filterNot { it.id == id })
+        }
+    }
+
+    fun clearAllAlerts() {
+        _uiState.update { it.copy(alerts = emptyList()) }
     }
 
     fun selectTab(tab: MainTab) {
